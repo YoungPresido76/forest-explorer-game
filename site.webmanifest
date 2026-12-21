@@ -1,0 +1,8 @@
+{
+  "name": "Forest Explorer",
+  "short_name": "Forest",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101b16",
+  "theme_color": "#101b16"
+}
