@@ -1,54 +1,9 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#101b16">
-  <title>Forest Explorer</title>
-  <link rel="manifest" href="./site.webmanifest">
-  <link rel="stylesheet" href="./style.css">
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-    }
-  }
-  </script>
-</head>
-<body>
-  <div id="game"></div>
-  <div class="topbar">
-    <div class="brand"><span class="brand-dot"></span><div><b>FOREST EXPLORER</b><small>PROTOTYPE 01 · FIELD TEST</small></div></div>
-    <div class="top-actions">
-      <button id="downloadBtn" class="download-btn">↓ <span>Download map</span></button>
-      <button id="soundBtn" class="icon-btn" aria-label="Toggle sound">♫</button>
-    </div>
-  </div>
-  <div class="hud">
-    <div class="location"><span class="pulse"></span><span id="locationName">THE GREENHOLLOW</span></div>
-    <div class="coordinates" id="coordinates">X 000 · Z 000</div>
-  </div>
-  <div class="center-reticle">+</div>
-  <div id="toast" class="toast">Welcome to Greenhollow</div>
-  <div class="bottom-hint" id="hint">WASD to move · Mouse to look · E to explore</div>
-
-  <div class="mobile-controls" id="mobileControls">
-    <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
-    <div class="look-hint">DRAG TO LOOK</div>
-    <button id="exploreBtn" class="explore-btn">EXPLORE</button>
-  </div>
-
-  <div class="download-panel" id="downloadPanel">
-    <div class="panel-card">
-      <div class="panel-head"><div><small>WORLD DOWNLOAD</small><h2>Forest Expedition</h2></div><button id="closePanel" class="close-btn">×</button></div>
-      <p id="downloadStatus">Prepare this map for offline exploration.</p>
-      <div class="progress-track"><div id="progressBar"></div></div>
-      <div class="progress-meta"><span id="progressLabel">Not downloaded</span><span id="progressPercent">0%</span></div>
-      <button id="startDownload" class="primary-btn">DOWNLOAD MAP</button>
-      <small class="panel-note">The map's 3D assets are stored on your device after download. Your first visit requires an internet connection.</small>
-    </div>
-  </div>
-  <script type="module" src="./app.js"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#101b16"><title>Forest Explorer</title><link rel="manifest" href="./site.webmanifest"><link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<body><div id="game"></div>
+<div class="topbar"><div class="brand"><span class="brand-dot"></span><div><b>FOREST EXPLORER</b><small>PROTOTYPE 01 · FIELD TEST</small></div></div><div class="top-actions"><button id="downloadBtn" class="download-btn">↓ <span>Download map</span></button><button id="soundBtn" class="icon-btn">♫</button></div></div>
+<div class="hud"><div class="location"><span class="pulse"></span><span id="locationName">THE GREENHOLLOW</span></div><div class="coordinates" id="coordinates">X 000 · Z 000</div></div><div class="center-reticle">+</div><div id="toast" class="toast">Welcome to Greenhollow</div><div class="bottom-hint" id="hint">WASD to move · Mouse to look · E to explore</div>
+<div class="mobile-controls" id="mobileControls"><div class="joystick" id="joystick"><div class="stick" id="stick"></div></div><div class="look-hint">DRAG TO LOOK</div><button id="exploreBtn" class="explore-btn">EXPLORE</button></div>
+<div class="download-panel" id="downloadPanel"><div class="panel-card"><div class="panel-head"><div><small>WORLD DOWNLOAD</small><h2>Forest Expedition</h2></div><button id="closePanel" class="close-btn">×</button></div><p id="downloadStatus">Prepare this map for offline exploration.</p><div class="progress-track"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressLabel">Not downloaded</span><span id="progressPercent">0%</span></div><button id="startDownload" class="primary-btn">DOWNLOAD MAP</button><small class="panel-note">Downloaded map assets are saved in this browser. First download requires internet.</small></div></div>
+<script type="module" src="./app.js"></script></body></html>
