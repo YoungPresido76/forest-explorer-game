@@ -94,7 +94,7 @@ export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
     f.clock-=dt;f.cool-=dt;
     if(f.state==="rise"||f.state==="hurt"){if(f.clock<=0)f.state="roam";}
     else if(f.state==="swing"){
-     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage/spec.hp;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0){health=0;down=3;pending=null;toast("You have fallen…");}}}
+     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage/spec.hp;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0){health=0;down=3;pending=null;}}}
      if(f.clock<=0)f.state="roam";
     }else{
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
