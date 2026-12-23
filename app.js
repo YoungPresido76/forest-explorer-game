@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_BASE_URL, MAP_MANIFEST_URL, CACHE_NAME } from "./config.js";
+import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, skyAt, buildTerrain, plant, cull, drawMap } from "./world.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 let toastTimer;
@@ -10,8 +11,8 @@ function toast(s){$("#toast").textContent=s;$("#toast").classList.add("show");cl
 
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0xa9c6ad);
-scene.fog=new THREE.Fog(0xa9c6ad,42,112);
-const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,180);
+scene.fog=new THREE.Fog(0x9fc0ae,30,88);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,200);
 camera.position.set(0,1.7,13);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power"});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);
@@ -24,31 +25,7 @@ container.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe4f2e4,0x536044,2.0));
 const sun=new THREE.DirectionalLight(0xffedcf,1.7);sun.position.set(-35,55,25);scene.add(sun);
 
-// One continuous ground surface: no overlapping terrain patches or coplanar decals.
-const groundMat=new THREE.MeshStandardMaterial({color:0x617d4c,roughness:1});
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(125,125),groundMat);
-ground.rotation.x=-Math.PI/2;ground.position.y=-.06;scene.add(ground);
-
-// Flat ribbon mesh follows a path in X/Z; unlike a tube it cannot form a raised wall.
-function makeRibbon(points,width,material,y=.005){
- const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],0,p[1])));
- const samples=curve.getPoints(100),verts=[],indices=[];
- for(let i=0;i<samples.length;i++){
-  const prev=samples[Math.max(0,i-1)],next=samples[Math.min(samples.length-1,i+1)];
-  const dx=next.x-prev.x,dz=next.z-prev.z,len=Math.hypot(dx,dz)||1;
-  const ox=(dz/len)*width/2,oz=(-dx/len)*width/2;
-  verts.push(samples[i].x+ox,y,samples[i].z+oz,samples[i].x-ox,y,samples[i].z-oz);
-  if(i<samples.length-1){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
- }
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();
- const mesh=new THREE.Mesh(g,material);mesh.frustumCulled=false;scene.add(mesh);return mesh;
-}
-makeRibbon([[0,22],[2,12],[-2,3],[1,-7],[8,-17],[13,-29]],2.8,new THREE.MeshStandardMaterial({color:0x9b8967,roughness:1,side:THREE.DoubleSide}),-.025);
-// Flat stream ribbon with no tube geometry or raised sidewalls.
-makeRibbon([[18,27],[14,15],[19,5],[15,-8],[21,-20],[17,-34]],2.6,new THREE.MeshStandardMaterial({color:0x55999a,roughness:.3,metalness:.05,side:THREE.DoubleSide}),.012);
-
-// Distant low-poly hills.
-for(let i=0;i<18;i++){const a=i/18*Math.PI*2,r=65+Math.random()*8;const h=new THREE.Mesh(new THREE.ConeGeometry(10+Math.random()*8,15+Math.random()*13,7),new THREE.MeshStandardMaterial({color:i%2?0x536e50:0x657b55,roughness:1}));h.position.set(Math.cos(a)*r,5,Math.sin(a)*r);h.scale.z=.8;scene.add(h);}
+buildTerrain(scene);
 
 // Cabin landmark and its collision footprint.
 const cabin=new THREE.Group();
@@ -57,12 +34,14 @@ const roof=new THREE.Mesh(new THREE.ConeGeometry(3.8,2.4,4),new THREE.MeshStanda
 const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.8,.12),new THREE.MeshStandardMaterial({color:0x33271d}));door.position.set(0,.9,2.06);cabin.add(door);
 cabin.position.set(-13,0,-15);scene.add(cabin);
 
-const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},{name:"THE BLUE STREAM",x:17,z:4,description:"Clear water winds between the trees. The forest feels alive here."},{name:"SUNLIT CLEARING",x:-5,z:27,description:"A warm patch of sunlight breaks through the canopy."}];
-for(const p of poi){const m=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.08,12),new THREE.MeshBasicMaterial({color:0xd8edaa}));m.position.set(p.x,.015,p.z);scene.add(m);}
-
-// Circular collision volumes; player is kept outside the radius.
-const obstacles=[{x:-13,z:-15,r:3.7}];
-function collides(x,z){return obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r);}
+addObstacle(-13,-15,3.7);
+const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
+{name:"THE FROZEN CAIRN",x:-20,z:-122,description:"Stones stacked by hands long gone. The pines are silent here."},
+{name:"HEART OF THE GROVE",x:-112,z:8,description:"The trees lean inward, as if listening."},
+{name:"THE DROWNED MARKER",x:106,z:-22,description:"Something is carved into the stone, worn past reading."},
+{name:"SUNFALL STONES",x:0,z:116,description:"Flowers circle an old resting place. It feels safe."}];
+const stone=new THREE.MeshLambertMaterial({color:0x8b918a}),glow=new THREE.MeshBasicMaterial({color:0xbfe9a0});
+for(const p of poi.slice(1)){const y=heightAt(p.x,p.z);const s=new THREE.Mesh(new THREE.BoxGeometry(1.2,3.6,.7),stone);s.position.set(p.x,y+1.6,p.z);s.rotation.y=.4;scene.add(s);const r=new THREE.Mesh(new THREE.OctahedronGeometry(.35),glow);r.position.set(p.x,y+4.2,p.z);scene.add(r);addObstacle(p.x,p.z,.9);}
 
 const isTouch=matchMedia("(pointer: coarse)").matches;
 $("#hint").textContent=isTouch?"":"WASD move · Shift walk · Space jump · V view · C hero · E explore";
@@ -87,7 +66,7 @@ function explore(){let near=null,d=Infinity;for(const p of poi){const n=Math.hyp
 
 // The player is separate from the camera, so both views share one position and one controller.
 const player=new THREE.Vector3(0,0,13);
-let velY=0,facing=Math.PI,camDist=5.6;
+let lift=0,velY=0,mapClock=0,zoneName="",facing=Math.PI,camDist=5.6;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 let firstPerson=store.get("forest-view")==="first";
 const avatar=new THREE.Group();scene.add(avatar);
@@ -95,7 +74,7 @@ const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
 
 function setViewLabel(){$("#viewBtn").textContent=firstPerson?"1ST PERSON":"3RD PERSON";}
 function toggleView(){firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
-function jump(){if(player.y<=0)velY=7;}
+function jump(){if(lift<=0)velY=7;}
 setViewLabel();
 $("#viewBtn").addEventListener("click",toggleView);
 $("#heroBtn").addEventListener("click",()=>nextHero());
@@ -138,19 +117,20 @@ function updatePlayer(dt){
  const amount=move.length(),moving=amount>.08,walking=keys.ShiftLeft||keys.ShiftRight||amount<.75;
  if(moving){
   const step=move.clone().normalize().multiplyScalar(dt*(walking?2.8:6.2));
-  const nx=THREE.MathUtils.clamp(player.x+step.x,-57,57),nz=THREE.MathUtils.clamp(player.z+step.z,-57,57);
+  const nx=THREE.MathUtils.clamp(player.x+step.x,-LIMIT,LIMIT),nz=THREE.MathUtils.clamp(player.z+step.z,-LIMIT,LIMIT);
   // Axis-separated collision lets the player slide along object edges.
   if(!collides(nx,player.z))player.x=nx;
   if(!collides(player.x,nz))player.z=nz;
  }
- velY-=20*dt;player.y=Math.max(0,player.y+velY*dt);if(player.y===0)velY=0;
+ velY-=20*dt;lift=Math.max(0,lift+velY*dt);if(lift===0)velY=0;
+ player.y=heightAt(player.x,player.z)+lift;
 
  if(moving||firstPerson){
   const target=firstPerson?yaw+Math.PI:Math.atan2(move.x,move.z);
   facing+=Math.atan2(Math.sin(target-facing),Math.cos(target-facing))*Math.min(1,dt*14);
  }
  avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=!firstPerson;
- animateHero(player.y>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
+ animateHero(lift>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
 
  camera.rotation.order="YXZ";
  if(firstPerson){camera.position.set(player.x,player.y+1.6,player.z);camera.rotation.set(pitch,yaw,0);}
@@ -161,32 +141,32 @@ function updatePlayer(dt){
   // Pull the camera in when the cabin is behind the player.
   let want=5.6;for(let d=.6;d<=5.6;d+=.2){if(Math.hypot(pivot.x-dir.x*d+13,pivot.z-dir.z*d+15)<3.5){want=Math.max(.6,d-.3);break;}}
   camDist=want<camDist?want:camDist+(want-camDist)*Math.min(1,dt*6);
-  camera.position.copy(pivot).addScaledVector(dir,-camDist);camera.position.y=Math.max(.35,camera.position.y);
+  camera.position.copy(pivot).addScaledVector(dir,-camDist);camera.position.y=Math.max(heightAt(camera.position.x,camera.position.z)+.6,camera.position.y);
   camera.rotation.set(look,yaw,0);
  }
  $(".center-reticle").style.display=firstPerson?"block":"none";
  $("#coordinates").textContent=`X ${Math.round(player.x).toString().padStart(3,"0")} · Z ${Math.round(player.z).toString().padStart(3,"0")}`;
  let nearest=Infinity;for(const p of poi)nearest=Math.min(nearest,Math.hypot(player.x-p.x,player.z-p.z));
- $("#locationName").textContent=nearest<7?"POINT OF INTEREST":"THE GREENHOLLOW";
+ const zone=zoneAt(player.x,player.z);
+ $("#locationName").textContent=nearest<8?"POINT OF INTEREST":zone.name;
+ if(zone.name!==zoneName){if(zoneName)toast("Entering "+zone.name);zoneName=zone.name;}
+ skyAt(player.x,player.z,scene.background);scene.fog.color.copy(scene.background);
+ cull(player.x,player.z);
+ if((mapClock+=dt)>.1){mapClock=0;drawMap($("#minimap"),player.x,player.z,yaw,poi);}
 }
 
 async function getManifest(){const r=await fetch(MAP_MANIFEST_URL,{cache:"no-store"});if(!r.ok)throw new Error("Could not load asset manifest. Check config.js and the asset repository.");return r.json();}
 const loader=new GLTFLoader();let manifest=null;
-function fitModel(root,height){const b=new THREE.Box3().setFromObject(root),size=new THREE.Vector3();b.getSize(size);if(size.y>0)root.scale.setScalar(height/size.y);const b2=new THREE.Box3().setFromObject(root);root.position.y-=b2.min.y;root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o.material)o.material.side=THREE.DoubleSide;}});}
-async function loadForest(){try{manifest=await getManifest();heroList=manifest.characters||[];if(heroList.length)selectHero(Math.max(0,heroList.findIndex(h=>h.id===store.get("forest-hero"))));const models={};for(const item of manifest.models){const gltf=await loader.loadAsync(ASSET_BASE_URL+item.path);const model=gltf.scene;fitModel(model,item.targetHeight);(models[item.kind]??=[]).push(model);}
- const rand=(a,b)=>a+Math.random()*(b-a);
- function scatter(kind,count,range){const arr=models[kind]||[];if(!arr.length)return;for(let i=0;i<count;i++){let x,z,tries=0;do{x=rand(-range,range);z=rand(-range,range);tries++;}while(tries<30&&(Math.abs(x-z*.18)<3||(Math.abs(x)<5&&Math.abs(z)<15)||Math.hypot(x+13,z+15)<7));
- const obj=arr[i%arr.length].clone(true);obj.position.set(x,0,z);obj.rotation.y=rand(0,Math.PI*2);obj.scale.multiplyScalar(kind==="tree"?rand(.82,1.2):rand(.75,1.25));scene.add(obj);
- // Tree and rock trunks/bodies get conservative circular collision.
- if(kind==="tree")obstacles.push({x,z,r:.85});else if(kind==="rock")obstacles.push({x,z,r:.7});
- }}
- scatter("tree",48,48);scatter("bush",32,45);scatter("rock",28,49);scatter("grass",55,42);toast("Forest loaded. Enjoy exploring!");
- }catch(e){console.error(e);toast(e.message||"Forest assets could not load.");}}
+async function loadForest(){try{manifest=await getManifest();heroList=manifest.characters||[];if(heroList.length)selectHero(Math.max(0,heroList.findIndex(h=>h.id===store.get("forest-hero"))));
+ toast("Growing the world…");
+ const models=await Promise.all(manifest.models.map(async item=>({id:item.id,height:item.targetHeight,scene:(await loader.loadAsync(ASSET_BASE_URL+item.path)).scene})));
+ plant(scene,models);toast("The Wilds await. Follow the trails.");
+ }catch(e){console.error(e);toast(e.message||"World assets could not load.");}}
 loadForest();
 
 $("#downloadBtn").addEventListener("click",()=>$("#downloadPanel").classList.add("open"));
 $("#closePanel").addEventListener("click",()=>$("#downloadPanel").classList.remove("open"));
-$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.characters||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="Forest Expedition has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
+$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.characters||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);updatePlayer(Math.min(clock.getDelta(),.05));renderer.render(scene,camera);}animate();
