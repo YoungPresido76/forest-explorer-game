@@ -4,7 +4,6 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { collides } from "./world.js";
 import { groundAt } from "./nature.js";
 
-const $=s=>document.querySelector(s);
 export const HEROES={
  knight:{hp:130,damage:24,range:2.6,cooldown:.85,hit:.35,clip:"1H_Melee_Attack_Slice_Horizontal"},
  mage:{hp:85,damage:22,range:15,cooldown:1.1,hit:.45,clip:"Spellcast_Shoot",bolt:true},
@@ -21,9 +20,9 @@ const SPAWNS=[["Minion",62,-30],["Minion",70,-17],["Rogue",82,-38],["Minion",90,
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 
-export function createCombat(scene,{toast,reward,damageBonus}){
+export function createCombat(scene,{toast,reward,damageBonus,onHit=()=>{}}){
  const foes=[],bolts=[];
- let health=1,cooldown=0,swing=0,pending=null,sinceHurt=99,down=0,flash=0;
+ let health=1,maxHealth=130,span=1,cooldown=0,swing=0,pending=null,sinceHurt=99,down=0,flash=0;
  const bar=(color,w,h,order)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({color,depthTest:false}));s.scale.set(w,h,1);s.renderOrder=order;return s;};
 
  function play(f,name,once){
@@ -35,7 +34,7 @@ export function createCombat(scene,{toast,reward,damageBonus}){
   f.current=null;f.mixer.stopAllAction();play(f,"Spawn_Ground_Skeletons",true);
  }
  function strike(f,amount){
-  f.hp-=amount;f.alert=true;
+  f.hp-=amount;f.alert=true;onHit(f.x,f.root.position.y+2.1,f.z,Math.round(amount),false);
   if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death_C_Skeletons",true);reward(f.kind.gold);return;}
   if(f.state!=="swing"){f.state="hurt";f.clock=.35;play(f,"Hit_A",true);}
  }
@@ -44,6 +43,10 @@ export function createCombat(scene,{toast,reward,damageBonus}){
   get down(){return down>0;},
   get swinging(){return swing>0;},
   get health(){return health;},
+  get maxHealth(){return maxHealth;},
+  get ready(){return 1-Math.max(0,cooldown)/span;},
+  get hurting(){return down?1:flash;},
+  get foes(){return foes.filter(f=>f.state!=="dead").map(f=>({x:f.x,z:f.z,alert:f.alert}));},
   heal(amount){health=Math.min(1,health+amount);},
   async load(loadModel,weapons){
    const gear=Object.fromEntries(await Promise.all(Object.entries(weapons).map(async([id,path])=>[id,(await loadModel(path)).scene])));
@@ -64,12 +67,12 @@ export function createCombat(scene,{toast,reward,damageBonus}){
    for(const f of foes){if(f.state==="dead"||f.state==="rise")continue;const dx=f.x-player.x,dz=f.z-player.z,d=Math.hypot(dx,dz);if(d>spec.range+1)continue;
     const off=Math.abs(Math.atan2(Math.sin(angle(dx,dz)-aim.facing),Math.cos(angle(dx,dz)-aim.facing)));
     if(aim.strict&&off>.6)continue;if(d+off<score){score=d+off;best=f;}}
-   cooldown=spec.cooldown;swing=Math.min(spec.cooldown,.7);pending={spec,target:best,clock:spec.hit};
+   cooldown=span=spec.cooldown;swing=Math.min(spec.cooldown,.7);pending={spec,target:best,clock:spec.hit};
    return best?angle(best.x-player.x,best.z-player.z):aim.facing;
   },
   update(dt,player,hero){
    const spec=HEROES[hero]||HEROES.knight;cooldown-=dt;swing-=dt;sinceHurt+=dt;flash=Math.max(0,flash-dt*2.5);
-   if(down>0){down-=dt;if(down<=0){down=0;health=1;flash=0;$("#hurt").style.opacity=0;return {respawn:true};}}
+   if(down>0){down-=dt;if(down<=0){down=0;health=1;flash=0;return {respawn:true};}}
    else if(sinceHurt>6)health=Math.min(1,health+dt*.06);
    if(pending&&(pending.clock-=dt)<=0){
     const {spec:s,target}=pending;pending=null;
@@ -91,7 +94,7 @@ export function createCombat(scene,{toast,reward,damageBonus}){
     f.clock-=dt;f.cool-=dt;
     if(f.state==="rise"||f.state==="hurt"){if(f.clock<=0)f.state="roam";}
     else if(f.state==="swing"){
-     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage/spec.hp;sinceHurt=0;flash=1;if(health<=0){health=0;down=3;pending=null;toast("You have fallen…");}}}
+     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage/spec.hp;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0){health=0;down=3;pending=null;toast("You have fallen…");}}}
      if(f.clock<=0)f.state="roam";
     }else{
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
@@ -110,8 +113,7 @@ export function createCombat(scene,{toast,reward,damageBonus}){
     const show=f.alert||f.hp<f.kind.hp;f.back.visible=f.fill.visible=show;
     f.back.position.set(f.x,f.root.position.y+2.45,f.z);f.fill.position.copy(f.back.position);f.fill.scale.x=.86*Math.max(0,f.hp/f.kind.hp);
    }
-   $("#healthFill").style.width=health*100+"%";$("#healthText").textContent=`${Math.ceil(health*spec.hp)} / ${spec.hp}`;
-   $("#hurt").style.opacity=down?0.8:flash*.7;
+   maxHealth=spec.hp;
    return {};
   }
  };

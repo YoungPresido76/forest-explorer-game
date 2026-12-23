@@ -118,13 +118,11 @@ export function plant(scene,models){
 export function cull(x,z){for(const c of cells)c.group.visible=Math.hypot(Math.max(0,Math.abs(x-c.x)-CELL/2),Math.max(0,Math.abs(z-c.z)-CELL/2))<VIEW;}
 
 let base;
-export function drawMap(canvas,x,z,yaw,pois){
- const n=canvas.width,to=v=>(v+LIMIT)/(2*LIMIT)*n;
- if(!base){base=document.createElement("canvas");base.width=base.height=n;const b=base.getContext("2d");
-  for(let i=0;i<n;i+=4)for(let j=0;j<n;j+=4){b.fillStyle="#"+grounds[ZONES.indexOf(zoneAt((i+2)/n*2*LIMIT-LIMIT,(j+2)/n*2*LIMIT-LIMIT))].getHexString();b.fillRect(i,j,4,4);}
-  const line=(pts,c,w)=>{b.strokeStyle=c;b.lineWidth=w;b.beginPath();pts.forEach(([px,pz],i)=>b[i?"lineTo":"moveTo"](to(px),to(pz)));b.stroke();};
-  RIVERS.forEach(r=>line(r,"#63b4c4",4));PATHS.forEach(p=>line(p,"#c4ad84",2));}
- const c=canvas.getContext("2d");c.drawImage(base,0,0);
- c.fillStyle="#f2e6a0";for(const p of pois){c.beginPath();c.arc(to(p.x),to(p.z),3,0,7);c.fill();}
- c.save();c.translate(to(x),to(z));c.rotate(-yaw);c.fillStyle="#fff";c.beginPath();c.moveTo(0,-8);c.lineTo(5,5);c.lineTo(-5,5);c.fill();c.restore();
+// The painted land, used by the compass lens and the atlas. North (-z) is up.
+export function worldImage(n=600){
+ if(base)return base;base=document.createElement("canvas");base.width=base.height=n;const b=base.getContext("2d"),to=v=>(v+LIMIT)/(2*LIMIT)*n;
+ for(let i=0;i<n;i+=5)for(let j=0;j<n;j+=5){b.fillStyle="#"+grounds[ZONES.indexOf(zoneAt((i+2)/n*2*LIMIT-LIMIT,(j+2)/n*2*LIMIT-LIMIT))].getHexString();b.fillRect(i,j,5,5);}
+ const line=(pts,c,w)=>{b.strokeStyle=c;b.lineWidth=w;b.lineCap=b.lineJoin="round";b.beginPath();pts.forEach(([px,pz],i)=>b[i?"lineTo":"moveTo"](to(px),to(pz)));b.stroke();};
+ RIVERS.forEach(r=>line(r,"#5fb6c9",11));PATHS.forEach(p=>line(p,"#d3bb8e",4));
+ return base;
 }

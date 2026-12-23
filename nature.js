@@ -137,6 +137,7 @@ export function createBridges(scene){
   for(let s=-7;s<7;s+=1)for(const side of[-1.5,1.5])part(dark,.12,.12,1.05,side,arch(s+.5)+.9,s+.5);
  }
 }
+export const BRIDGES=bridges;
 const arch=s=>.08+.75*Math.cos(s/7.5*Math.PI/2);
 export function groundAt(x,z){
  for(const b of bridges){const dx=x-b.x,dz=z-b.z,s=dx*b.ux+dz*b.uz;if(Math.abs(s)<b.half&&Math.abs(dx*b.uz-dz*b.ux)<1.6)return Math.max(arch(s),heightAt(x,z));}
