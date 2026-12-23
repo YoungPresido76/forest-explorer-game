@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_BASE_URL, MAP_MANIFEST_URL, CACHE_NAME } from "./config.js";
 import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, skyAt, buildTerrain, plant, cull, drawMap } from "./world.js";
+import { VILLAGE, buildVillage, simplify } from "./village.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 let toastTimer;
@@ -27,21 +28,16 @@ const sun=new THREE.DirectionalLight(0xffedcf,1.7);sun.position.set(-35,55,25);s
 
 buildTerrain(scene);
 
-// Cabin landmark and its collision footprint.
-const cabin=new THREE.Group();
-const body=new THREE.Mesh(new THREE.BoxGeometry(5,3.2,4),new THREE.MeshStandardMaterial({color:0x76583e,roughness:1}));body.position.y=1.6;cabin.add(body);
-const roof=new THREE.Mesh(new THREE.ConeGeometry(3.8,2.4,4),new THREE.MeshStandardMaterial({color:0x403b31,roughness:1}));roof.rotation.y=Math.PI/4;roof.position.y=4.2;cabin.add(roof);
-const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.8,.12),new THREE.MeshStandardMaterial({color:0x33271d}));door.position.set(0,.9,2.06);cabin.add(door);
-cabin.position.set(-13,0,-15);scene.add(cabin);
+let village=null;
 
-addObstacle(-13,-15,3.7);
 const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
+{name:"HOLLOWMERE VILLAGE",x:-45,z:40,description:"Hollowmere. The hearths are cold, but the doors are unlocked."},
 {name:"THE FROZEN CAIRN",x:-20,z:-122,description:"Stones stacked by hands long gone. The pines are silent here."},
 {name:"HEART OF THE GROVE",x:-112,z:8,description:"The trees lean inward, as if listening."},
 {name:"THE DROWNED MARKER",x:106,z:-22,description:"Something is carved into the stone, worn past reading."},
 {name:"SUNFALL STONES",x:0,z:116,description:"Flowers circle an old resting place. It feels safe."}];
 const stone=new THREE.MeshLambertMaterial({color:0x8b918a}),glow=new THREE.MeshBasicMaterial({color:0xbfe9a0});
-for(const p of poi.slice(1)){const y=heightAt(p.x,p.z);const s=new THREE.Mesh(new THREE.BoxGeometry(1.2,3.6,.7),stone);s.position.set(p.x,y+1.6,p.z);s.rotation.y=.4;scene.add(s);const r=new THREE.Mesh(new THREE.OctahedronGeometry(.35),glow);r.position.set(p.x,y+4.2,p.z);scene.add(r);addObstacle(p.x,p.z,.9);}
+for(const p of poi.slice(2)){const y=heightAt(p.x,p.z);const s=new THREE.Mesh(new THREE.BoxGeometry(1.2,3.6,.7),stone);s.position.set(p.x,y+1.6,p.z);s.rotation.y=.4;scene.add(s);const r=new THREE.Mesh(new THREE.OctahedronGeometry(.35),glow);r.position.set(p.x,y+4.2,p.z);scene.add(r);addObstacle(p.x,p.z,.9);}
 
 const isTouch=matchMedia("(pointer: coarse)").matches;
 $("#hint").textContent=isTouch?"":"WASD move · Shift walk · Space jump · V view · C hero · E explore";
@@ -133,14 +129,15 @@ function updatePlayer(dt){
  animateHero(lift>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
 
  camera.rotation.order="YXZ";
+ const inside=village?.insideHouse(player.x,player.z);
+ village?.update(player.x,player.z,dt,inside,firstPerson);
  if(firstPerson){camera.position.set(player.x,player.y+1.6,player.z);camera.rotation.set(pitch,yaw,0);}
  else{
-  const look=Math.max(-1,Math.min(.35,pitch-.22));
+  // Indoors the camera looks down from above the walls.
+  const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22));
   const dir=new THREE.Vector3(-Math.sin(yaw)*Math.cos(look),Math.sin(look),-Math.cos(yaw)*Math.cos(look));
-  const pivot=new THREE.Vector3(player.x,player.y+2,player.z);
-  // Pull the camera in when the cabin is behind the player.
-  let want=5.6;for(let d=.6;d<=5.6;d+=.2){if(Math.hypot(pivot.x-dir.x*d+13,pivot.z-dir.z*d+15)<3.5){want=Math.max(.6,d-.3);break;}}
-  camDist=want<camDist?want:camDist+(want-camDist)*Math.min(1,dt*6);
+  const pivot=new THREE.Vector3(player.x,player.y+(inside?1.4:2),player.z);
+  const want=inside?5.5:5.6;camDist+=(want-camDist)*Math.min(1,dt*6);
   camera.position.copy(pivot).addScaledVector(dir,-camDist);camera.position.y=Math.max(heightAt(camera.position.x,camera.position.z)+.6,camera.position.y);
   camera.rotation.set(look,yaw,0);
  }
@@ -148,7 +145,7 @@ function updatePlayer(dt){
  $("#coordinates").textContent=`X ${Math.round(player.x).toString().padStart(3,"0")} · Z ${Math.round(player.z).toString().padStart(3,"0")}`;
  let nearest=Infinity;for(const p of poi)nearest=Math.min(nearest,Math.hypot(player.x-p.x,player.z-p.z));
  const zone=zoneAt(player.x,player.z);
- $("#locationName").textContent=nearest<8?"POINT OF INTEREST":zone.name;
+ $("#locationName").textContent=inside?inside.name:Math.hypot(player.x-VILLAGE.x,player.z-VILLAGE.z)<26?"HOLLOWMERE VILLAGE":nearest<8?"POINT OF INTEREST":zone.name;
  if(zone.name!==zoneName){if(zoneName)toast("Entering "+zone.name);zoneName=zone.name;}
  skyAt(player.x,player.z,scene.background);scene.fog.color.copy(scene.background);
  cull(player.x,player.z);
@@ -160,13 +157,15 @@ const loader=new GLTFLoader();let manifest=null;
 async function loadForest(){try{manifest=await getManifest();heroList=manifest.characters||[];if(heroList.length)selectHero(Math.max(0,heroList.findIndex(h=>h.id===store.get("forest-hero"))));
  toast("Growing the world…");
  const models=await Promise.all(manifest.models.map(async item=>({id:item.id,height:item.targetHeight,scene:(await loader.loadAsync(ASSET_BASE_URL+item.path)).scene})));
- plant(scene,models);toast("The Wilds await. Follow the trails.");
+ plant(scene,models);
+ const kit=Object.fromEntries(await Promise.all((manifest.village||[]).map(async item=>[item.id,simplify((await loader.loadAsync(ASSET_BASE_URL+item.path)).scene)])));
+ village=buildVillage(scene,kit,heightAt);toast("The Wilds await. Follow the trails.");
  }catch(e){console.error(e);toast(e.message||"World assets could not load.");}}
 loadForest();
 
 $("#downloadBtn").addEventListener("click",()=>$("#downloadPanel").classList.add("open"));
 $("#closePanel").addEventListener("click",()=>$("#downloadPanel").classList.remove("open"));
-$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.characters||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
+$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);updatePlayer(Math.min(clock.getDelta(),.05));renderer.render(scene,camera);}animate();

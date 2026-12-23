@@ -23,6 +23,9 @@ export function skyAt(x,z,out){out.setRGB(0,0,0);weights(x,z).forEach((w,i)=>{ou
 
 const STREAM=[[30,-190],[20,-120],[27,-70],[16,-30],[20,5],[15,30],[28,75],[18,125],[26,190]];
 const PATHS=[
+ [[1,12],[-12,22],[-28,33],[-45,40]],
+ [[-45,31],[-45,52]],
+ [[-57,42],[-33,42]],
  [[0,30],[1,12],[-2,0],[1,-10],[-6,-35],[-2,-65],[-14,-90],[-20,-118]],
  [[-2,0],[-25,6],[-50,-2],[-75,12],[-108,8]],
  [[1,-10],[14,-18],[32,-14],[60,-26],[100,-22]],
@@ -33,7 +36,7 @@ const pathDist=(x,z)=>Math.min(...PATHS.map(p=>distTo(p,x,z)));
 
 export function heightAt(x,z){
  let h=Math.sin(x*.045)*Math.cos(z*.038)*2.2+Math.sin((x+z)*.09)*.7+Math.cos(x*.021-z*.027)*1.6;
- h*=smooth(8,24,Math.hypot(x,z-10))*smooth(7,20,Math.hypot(x+13,z+15)); // flat at spawn and cabin
+ h*=smooth(8,24,Math.hypot(x,z-10))*smooth(7,20,Math.hypot(x+13,z+15))*smooth(26,40,Math.hypot(x+45,z-41)); // flat at spawn, cabin and village
  const d=distTo(STREAM,x,z);
  h*=smooth(4,16,d);h-=(1-smooth(1.5,5,d))*1.1; // carve the stream bed
  const edge=Math.max(Math.abs(x),Math.abs(z));
@@ -42,7 +45,9 @@ export function heightAt(x,z){
 
 const obstacles=new Map();
 export function addObstacle(x,z,r){const k=Math.floor(x/8)+","+Math.floor(z/8);(obstacles.get(k)||obstacles.set(k,[]).get(k)).push({x,z,r});}
-export function collides(x,z){const cx=Math.floor(x/8),cz=Math.floor(z/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of obstacles.get((cx+i)+","+(cz+j))||[])if(Math.hypot(x-o.x,z-o.z)<o.r)return true;return false;}
+const boxes=[];
+export function addBox(x1,z1,x2,z2){boxes.push([x1,z1,x2,z2]);}
+export function collides(x,z){if(boxes.some(([a,b,c,d])=>x>a-.25&&x<c+.25&&z>b-.25&&z<d+.25))return true;const cx=Math.floor(x/8),cz=Math.floor(z/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of obstacles.get((cx+i)+","+(cz+j))||[])if(Math.hypot(x-o.x,z-o.z)<o.r)return true;return false;}
 
 export function buildTerrain(scene){
  const g=new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG);g.rotateX(-Math.PI/2);
@@ -97,7 +102,7 @@ export function plant(scene,models){
     const x=cx+rand(0,CELL),z=cz+rand(0,CELL),scale=rand(.8,1.2),rot=rand(0,6.28);
     const r=RADIUS[id]||RADIUS[id.split("_")[0]];
     if(Math.max(Math.abs(x),Math.abs(z))>LIMIT+8||distTo(STREAM,x,z)<5||pathDist(x,z)<(r?3.5:2))continue;
-    if(Math.hypot(x+13,z+15)<8||Math.hypot(x,z-13)<7)continue;
+    if(Math.hypot(x+45,z-41)<26||Math.hypot(x+13,z+15)<8||Math.hypot(x,z-13)<7)continue;
     spots.push([x,heightAt(x,z)-.05,z,scale,rot]);if(r)addObstacle(x,z,r*scale);
    }
    if(!spots.length)continue;
