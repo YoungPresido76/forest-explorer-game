@@ -5,6 +5,7 @@ import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, skyAt, buildTerr
 import { VILLAGE, buildVillage, simplify } from "./village.js";
 import { time, createGrass, createRivers, createBridges, createAir, createSound, groundAt } from "./nature.js";
 import { createStory, STONE_CHESTS } from "./story.js";
+import { createCombat, HEROES as STATS } from "./combat.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 let toastTimer;
@@ -34,6 +35,15 @@ $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.to
 
 let village=null,action=null;
 const story=createStory(scene,toast);
+const combat=createCombat(scene,{toast,reward:g=>story.kill(g),damageBonus:()=>story.damageBonus()});
+function attack(){
+ if(story.talking||!hero)return;
+ const dir=combat.attack(hero.def.id,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
+ if(dir===null)return;facing=dir;
+ const a=hero.actions.attack;if(a){hero.actions[hero.current]?.fadeOut(.08);a.reset();a.setLoop(THREE.LoopOnce);a.timeScale=a.getClip().duration/Math.min(.75,STATS[hero.def.id].cooldown);a.fadeIn(.08).play();hero.current="attack";}
+}
+$("#attackBtn").addEventListener("pointerdown",attack);
+$("#healBtn").addEventListener("click",()=>{if(combat.health<1&&story.use("Healing Draught")){combat.heal(.6);toast("You drink the draught.");}else toast(combat.health<1?"No Healing Draught in your satchel.":"You are unhurt.");});
 
 const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
 {name:"HOLLOWMERE VILLAGE",x:-45,z:40,description:"Hollowmere. The hearths are cold, but the doors are unlocked."},
@@ -48,7 +58,7 @@ const isTouch=matchMedia("(pointer: coarse)").matches;
 $("#hint").textContent=isTouch?"":"WASD move · Shift walk · Space jump · V view · C hero · E explore";
 $("#mobileControls").style.display=isTouch?"block":"none";
 let yaw=0,pitch=0;const keys={},joy={x:0,y:0};let lookPointer=null,lx=0,ly=0;
-addEventListener("keydown",e=>{keys[e.code]=true;if(e.code==="KeyE")explore();if(e.code==="KeyV")toggleView();if(e.code==="KeyC")nextHero();if(e.code==="Space"){e.preventDefault();jump();}});
+addEventListener("keydown",e=>{keys[e.code]=true;if(e.code==="KeyE")explore();if(e.code==="KeyF")attack();if(e.code==="KeyV")toggleView();if(e.code==="KeyC")nextHero();if(e.code==="Space"){e.preventDefault();jump();}});
 addEventListener("keyup",e=>keys[e.code]=false);
 renderer.domElement.addEventListener("click",()=>{if(!isTouch&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();});
 document.addEventListener("mousemove",e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0022,-1.2,1.2);}});
@@ -75,7 +85,7 @@ const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
 
 function setViewLabel(){$("#viewBtn").textContent=firstPerson?"1ST PERSON":"3RD PERSON";}
 function toggleView(){firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
-function jump(){if(!story.talking&&lift<=0)velY=7;}
+function jump(){if(!story.talking&&!combat.down&&lift<=0)velY=7;}
 setViewLabel();
 $("#viewBtn").addEventListener("click",toggleView);
 $("#heroBtn").addEventListener("click",()=>nextHero());
@@ -91,6 +101,8 @@ function loadHero(def){
   root.scale.setScalar(.8);
   const mixer=new THREE.AnimationMixer(root),actions={};
   for(const name of ["Idle","Walking_A","Running_A","Jump_Idle"]){const clip=THREE.AnimationClip.findByName(gltf.animations,name);if(clip)actions[name]=mixer.clipAction(clip);}
+  const death=THREE.AnimationClip.findByName(gltf.animations,"Death_A");if(death){actions.Death_A=mixer.clipAction(death);actions.Death_A.setLoop(THREE.LoopOnce);actions.Death_A.clampWhenFinished=true;}
+  const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip);if(hit)actions.attack=mixer.clipAction(hit);
   actions.Idle?.play();
   return {def,root,mixer,actions,current:"Idle"};
  }).catch(e=>{heroes.delete(def.id);throw e;}));
@@ -113,7 +125,7 @@ function updatePlayer(dt){
  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
  const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
- const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));if(story.talking)move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
+ const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));if(story.talking||combat.down)move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
  // A small joystick push (or Shift) walks, a full push runs.
  const amount=move.length(),moving=amount>.08,walking=keys.ShiftLeft||keys.ShiftRight||amount<.75;
  if(moving){
@@ -131,7 +143,7 @@ function updatePlayer(dt){
   facing+=Math.atan2(Math.sin(target-facing),Math.cos(target-facing))*Math.min(1,dt*14);
  }
  avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=!firstPerson;
- animateHero(lift>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
+ animateHero(combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
 
  camera.rotation.order="YXZ";
  const inside=village?.insideHouse(player.x,player.z);
@@ -158,7 +170,8 @@ function updatePlayer(dt){
  skyAt(player.x,player.z,scene.background);scene.fog.color.copy(scene.background);
  cull(player.x,player.z);
  time.value+=dt;
- story.update(player,dt);action=story.target(player.x,player.z);
+ story.update(player,dt);
+ if(combat.update(dt,player,hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z);
  $("#exploreBtn").textContent=action?.label||"EXPLORE";grass(player,dt);air(player);sound.update(player);
  if((mapClock+=dt)>.1){mapClock=0;drawMap($("#minimap"),player.x,player.z,yaw,poi);}
 }
@@ -174,13 +187,15 @@ async function loadForest(){try{manifest=await getManifest();heroList=manifest.c
  for(const c of village.chests)story.addChest(kit.Chest_Wood,c.matrix,c.id);
  STONE_CHESTS.forEach(([x,z],i)=>story.addChest(kit.Chest_Wood,new THREE.Matrix4().makeRotationY(i*1.7).setPosition(x,heightAt(x,z),z),"stone-"+i));
  const villagers=Object.fromEntries((manifest.villagers||[]).map(v=>[v.id,v.path]));
- await story.addPeople(id=>loader.loadAsync(ASSET_BASE_URL+villagers[id]));toast("The Wilds await. Follow the trails.");
+ await story.addPeople(id=>loader.loadAsync(ASSET_BASE_URL+villagers[id]));
+ const foePaths=Object.fromEntries((manifest.enemies||[]).map(v=>["enemy:"+v.id,v.path]));
+ await combat.load(p=>loader.loadAsync(ASSET_BASE_URL+(foePaths[p]||p)),Object.fromEntries((manifest.weapons||[]).map(w=>[w.id,w.path])));toast("The Wilds await. Follow the trails.");
  }catch(e){console.error(e);toast(e.message||"World assets could not load.");}}
 loadForest();
 
 $("#downloadBtn").addEventListener("click",()=>$("#downloadPanel").classList.add("open"));
 $("#closePanel").addEventListener("click",()=>$("#downloadPanel").classList.remove("open"));
-$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]),...(m.villagers||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
+$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]),...(m.villagers||[]),...(m.enemies||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);updatePlayer(Math.min(clock.getDelta(),.05));renderer.render(scene,camera);}animate();
