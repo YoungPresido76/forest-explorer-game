@@ -20,7 +20,7 @@ const SPAWNS=[["Minion",62,-30],["Minion",70,-17],["Rogue",82,-38],["Minion",90,
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 
-export function createCombat(scene,{toast,reward,damageBonus,onHit=()=>{}}){
+export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
  const foes=[],bolts=[];
  let health=1,maxHealth=130,span=1,cooldown=0,swing=0,pending=null,sinceHurt=99,down=0,flash=0;
  const bar=(color,w,h,order)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({color,depthTest:false}));s.scale.set(w,h,1);s.renderOrder=order;return s;};
