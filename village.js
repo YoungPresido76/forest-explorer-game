@@ -4,7 +4,7 @@ import { addBox } from "./world.js";
 
 export const VILLAGE={x:-45,z:40};
 // rot = quarter turns; the door faces +z when rot is 0.
-const HOUSES=[
+export const HOUSES=[
  {name:"THE HOLLOW INN",x:-45,z:26,w:6,d:8,rot:0,wall:"Plaster",chimney:true,items:[["Table_Large",-.6,-.4],["Bench",-.6,.5],["Bench",-.6,-1.3],["Mug",-1,-.4,.81],["Table_Plate",0,-.4,.81],["CandleStick_Triple",-.5,-.3,.81],["Barrel",2.3,-3.2],["Barrel_Apples",1.5,-3.3],["Cabinet",-1.6,-3.6],["Stool",1.9,.8],["Cauldron",2.2,-1.8]]},
  {name:"THE SMITHY",x:-61,z:42,w:4,d:6,rot:1,wall:"UnevenBrick",chimney:true,items:[["Anvil_Log",-.7,-.6],["Workbench",0,-2.4],["WeaponStand",1.2,.2,0,-1.57],["Barrel",-1.4,-2.3],["Bag",1.4,-2.3]]},
  {name:"WEAVER'S COTTAGE",x:-29,z:42,w:4,d:4,rot:3,wall:"Plaster",items:[["Bed_Twin1",-.8,-.5],["Nightstand_Shelf",.4,-1.6],["Chest_Wood",1.2,.3,0,-1.57],["Stool",.9,-.9]]},

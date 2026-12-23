@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_BASE_URL, MAP_MANIFEST_URL, CACHE_NAME } from "./config.js";
 import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, skyAt, buildTerrain, plant, cull, drawMap } from "./world.js";
 import { VILLAGE, buildVillage, simplify } from "./village.js";
+import { time, createGrass, createRivers, createBridges, createAir, createSound, groundAt } from "./nature.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 let toastTimer;
@@ -26,7 +27,9 @@ container.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe4f2e4,0x536044,2.0));
 const sun=new THREE.DirectionalLight(0xffedcf,1.7);sun.position.set(-35,55,25);scene.add(sun);
 
-buildTerrain(scene);
+buildTerrain(scene);createRivers(scene);createBridges(scene);
+const grass=createGrass(scene),air=createAir(scene),sound=createSound();
+$("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.toggle()?"SOUND ON":"SOUND OFF";});
 
 let village=null;
 
@@ -119,7 +122,7 @@ function updatePlayer(dt){
   if(!collides(player.x,nz))player.z=nz;
  }
  velY-=20*dt;lift=Math.max(0,lift+velY*dt);if(lift===0)velY=0;
- player.y=heightAt(player.x,player.z)+lift;
+ player.y=groundAt(player.x,player.z)+lift;
 
  if(moving||firstPerson){
   const target=firstPerson?yaw+Math.PI:Math.atan2(move.x,move.z);
@@ -149,6 +152,7 @@ function updatePlayer(dt){
  if(zone.name!==zoneName){if(zoneName)toast("Entering "+zone.name);zoneName=zone.name;}
  skyAt(player.x,player.z,scene.background);scene.fog.color.copy(scene.background);
  cull(player.x,player.z);
+ time.value+=dt;grass(player,dt);air(player);sound.update(player);
  if((mapClock+=dt)>.1){mapClock=0;drawMap($("#minimap"),player.x,player.z,yaw,poi);}
 }
 
