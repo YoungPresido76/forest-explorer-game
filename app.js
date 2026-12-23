@@ -4,11 +4,12 @@ import { ASSET_BASE_URL, MAP_MANIFEST_URL, CACHE_NAME } from "./config.js";
 import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, skyAt, buildTerrain, plant, cull, drawMap } from "./world.js";
 import { VILLAGE, buildVillage, simplify } from "./village.js";
 import { time, createGrass, createRivers, createBridges, createAir, createSound, groundAt } from "./nature.js";
+import { createStory, STONE_CHESTS } from "./story.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 let toastTimer;
 const THREE_CDN="https://cdn.jsdelivr.net/npm/three@0.170.0/";
-const ENGINE_FILES=["build/three.module.js","examples/jsm/loaders/GLTFLoader.js","examples/jsm/utils/BufferGeometryUtils.js"].map(p=>THREE_CDN+p);
+const ENGINE_FILES=["build/three.module.js","examples/jsm/loaders/GLTFLoader.js","examples/jsm/utils/BufferGeometryUtils.js","examples/jsm/utils/SkeletonUtils.js"].map(p=>THREE_CDN+p);
 function toast(s){$("#toast").textContent=s;$("#toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").classList.remove("show"),2600);}
 
 const scene=new THREE.Scene();
@@ -31,7 +32,8 @@ buildTerrain(scene);createRivers(scene);createBridges(scene);
 const grass=createGrass(scene),air=createAir(scene),sound=createSound();
 $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.toggle()?"SOUND ON":"SOUND OFF";});
 
-let village=null;
+let village=null,action=null;
+const story=createStory(scene,toast);
 
 const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
 {name:"HOLLOWMERE VILLAGE",x:-45,z:40,description:"Hollowmere. The hearths are cold, but the doors are unlocked."},
@@ -61,7 +63,7 @@ function moveStick(e){const r=joystick.getBoundingClientRect(),dx0=e.clientX-r.l
 function resetStick(){joyPointer=null;joy.x=joy.y=0;stick.style.transform="translate(0,0)";}
 joystick.addEventListener("pointerup",resetStick);joystick.addEventListener("pointercancel",resetStick);
 $("#exploreBtn").addEventListener("click",explore);
-function explore(){let near=null,d=Infinity;for(const p of poi){const n=Math.hypot(player.x-p.x,player.z-p.z);if(n<d){d=n;near=p;}}toast(near&&d<7?near.description:"Keep exploring. There are places to discover along the trail.");}
+function explore(){if(story.talking)return;if(action)return action.run();let near=null,d=Infinity;for(const p of poi){const n=Math.hypot(player.x-p.x,player.z-p.z);if(n<d){d=n;near=p;}}toast(near&&d<7?near.description:"Keep exploring. There are places to discover along the trail.");}
 
 // The player is separate from the camera, so both views share one position and one controller.
 const player=new THREE.Vector3(0,0,13);
@@ -73,7 +75,7 @@ const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
 
 function setViewLabel(){$("#viewBtn").textContent=firstPerson?"1ST PERSON":"3RD PERSON";}
 function toggleView(){firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
-function jump(){if(lift<=0)velY=7;}
+function jump(){if(!story.talking&&lift<=0)velY=7;}
 setViewLabel();
 $("#viewBtn").addEventListener("click",toggleView);
 $("#heroBtn").addEventListener("click",()=>nextHero());
@@ -111,7 +113,7 @@ function updatePlayer(dt){
  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
  const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
- const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));if(move.lengthSq()>1)move.normalize();
+ const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));if(story.talking)move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
  // A small joystick push (or Shift) walks, a full push runs.
  const amount=move.length(),moving=amount>.08,walking=keys.ShiftLeft||keys.ShiftRight||amount<.75;
  if(moving){
@@ -137,10 +139,13 @@ function updatePlayer(dt){
  if(firstPerson){camera.position.set(player.x,player.y+1.6,player.z);camera.rotation.set(pitch,yaw,0);}
  else{
   // Indoors the camera looks down from above the walls.
-  const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22));
+  const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22))-Math.max(0,5.6-camDist)*.2;
   const dir=new THREE.Vector3(-Math.sin(yaw)*Math.cos(look),Math.sin(look),-Math.cos(yaw)*Math.cos(look));
   const pivot=new THREE.Vector3(player.x,player.y+(inside?1.4:2),player.z);
-  const want=inside?5.5:5.6;camDist+=(want-camDist)*Math.min(1,dt*6);
+  let want=inside?5.5:5.6;
+  // Outdoors, stop the camera short of house walls.
+  if(!inside&&village)for(let d=.4;d<=want;d+=.2){const x=pivot.x-dir.x*d,z=pivot.z-dir.z*d;if(pivot.y-dir.y*d<6&&village.houses.some(h=>x>h.box.min.x-.4&&x<h.box.max.x+.4&&z>h.box.min.z-.4&&z<h.box.max.z+.4)){want=Math.max(1.8,d-.3);break;}}
+  camDist=want<camDist&&!inside?want:camDist+(want-camDist)*Math.min(1,dt*6);
   camera.position.copy(pivot).addScaledVector(dir,-camDist);camera.position.y=Math.max(heightAt(camera.position.x,camera.position.z)+.6,camera.position.y);
   camera.rotation.set(look,yaw,0);
  }
@@ -152,7 +157,9 @@ function updatePlayer(dt){
  if(zone.name!==zoneName){if(zoneName)toast("Entering "+zone.name);zoneName=zone.name;}
  skyAt(player.x,player.z,scene.background);scene.fog.color.copy(scene.background);
  cull(player.x,player.z);
- time.value+=dt;grass(player,dt);air(player);sound.update(player);
+ time.value+=dt;
+ story.update(player,dt);action=story.target(player.x,player.z);
+ $("#exploreBtn").textContent=action?.label||"EXPLORE";grass(player,dt);air(player);sound.update(player);
  if((mapClock+=dt)>.1){mapClock=0;drawMap($("#minimap"),player.x,player.z,yaw,poi);}
 }
 
@@ -163,13 +170,17 @@ async function loadForest(){try{manifest=await getManifest();heroList=manifest.c
  const models=await Promise.all(manifest.models.map(async item=>({id:item.id,height:item.targetHeight,scene:(await loader.loadAsync(ASSET_BASE_URL+item.path)).scene})));
  plant(scene,models);
  const kit=Object.fromEntries(await Promise.all((manifest.village||[]).map(async item=>[item.id,simplify((await loader.loadAsync(ASSET_BASE_URL+item.path)).scene)])));
- village=buildVillage(scene,kit,heightAt);toast("The Wilds await. Follow the trails.");
+ village=buildVillage(scene,kit,heightAt);
+ for(const c of village.chests)story.addChest(kit.Chest_Wood,c.matrix,c.id);
+ STONE_CHESTS.forEach(([x,z],i)=>story.addChest(kit.Chest_Wood,new THREE.Matrix4().makeRotationY(i*1.7).setPosition(x,heightAt(x,z),z),"stone-"+i));
+ const villagers=Object.fromEntries((manifest.villagers||[]).map(v=>[v.id,v.path]));
+ await story.addPeople(id=>loader.loadAsync(ASSET_BASE_URL+villagers[id]));toast("The Wilds await. Follow the trails.");
  }catch(e){console.error(e);toast(e.message||"World assets could not load.");}}
 loadForest();
 
 $("#downloadBtn").addEventListener("click",()=>$("#downloadPanel").classList.add("open"));
 $("#closePanel").addEventListener("click",()=>$("#downloadPanel").classList.remove("open"));
-$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
+$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]),...(m.villagers||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="DOWNLOADED";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);updatePlayer(Math.min(clock.getDelta(),.05));renderer.render(scene,camera);}animate();

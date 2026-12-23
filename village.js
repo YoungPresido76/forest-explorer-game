@@ -16,7 +16,7 @@ const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCr
 const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Bed|Table_Large|Bookcase|Cabinet|Chest|Anvil|Workbench|WeaponStand|Prop_WoodenFence|Nightstand)/;
 
 export function buildVillage(scene,models,heightAt){
- const places={},doors=[],houses=[];
+ const places={},doors=[],houses=[],chests=[];
  const M=(x,y,z,ry=0)=>new THREE.Matrix4().makeRotationY(ry).setPosition(x,y,z);
  const put=(list,id,m)=>(list[id]??=[]).push(m);
  const bounds=id=>new THREE.Box3().setFromObject(models[id]);
@@ -45,7 +45,9 @@ export function buildVillage(scene,models,heightAt){
   at(`Roof_RoundTiles_${h.w}x${h.d}`,0,3,0,0,roofs);
   at(`Roof_Front_Brick${h.w}`,0,3,D,0,roofs);at(`Roof_Front_Brick${h.w}`,0,3,-D,Math.PI,roofs);
   if(h.chimney)at("Prop_Chimney",W-1.2,3.6,-D+1.5,0,roofs);
-  for(const [id,x,z,y=0,ry=0] of h.items){const m=at(id,x,.07+y,z,ry);if(SOLID.test(id)&&!y)solid(id,m,.08);}
+  for(const [id,x,z,y=0,ry=0] of h.items){
+   if(id==="Chest_Wood"){chests.push({id:h.name,matrix:base.clone().multiply(M(x,.07,z,ry))});continue;}
+   const m=at(id,x,.07+y,z,ry);if(SOLID.test(id)&&!y)solid(id,m,.08);}
   const box=new THREE.Box3(new THREE.Vector3(-W,0,-D),new THREE.Vector3(W,3,D)).applyMatrix4(base);
   const roof=new THREE.Group();scene.add(roof);instance(roof,models,roofs,true);
   houses.push({name:h.name,x:h.x,z:h.z,box,roof});
@@ -54,7 +56,7 @@ export function buildVillage(scene,models,heightAt){
  instance(scene,models,places,false);
 
  return {
-  houses,
+  houses,chests,
   insideHouse:(x,z)=>houses.find(h=>x>h.box.min.x&&x<h.box.max.x&&z>h.box.min.z&&z<h.box.max.z),
   update(x,z,dt,inside,firstPerson){
    for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
