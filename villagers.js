@@ -46,7 +46,7 @@ export function createRoutines(){
     if(first||far>45){jump(p,night?d.home.seat:p.goal.at);p.indoors=night;}
     else if(!night)p.indoors=false;}
    let moving=false,face=p.goal.face,act=p.goal.act;
-   if(speaker===p){act="Idle";face=Math.atan2(player.x-p.x,player.z-p.z);}
+   if(speaker===p){act=p.actions.Talk?"Talk":"Idle";face=Math.atan2(player.x-p.x,player.z-p.z);}
    else if(p.route.length){
     const [tx,tz]=p.route[0],dx=tx-p.x,dz=tz-p.z,len=Math.hypot(dx,dz),step=1.35*dt;
     face=Math.atan2(dx,dz);

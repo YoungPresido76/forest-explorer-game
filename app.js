@@ -182,11 +182,11 @@ function updatePlayer(dt){
  if(who){
   let dx=player.x-who.x,dz=player.z-who.z;const d=Math.hypot(dx,dz)||1;dx/=d;dz/=d;
   // Stay closer indoors so the camera does not end up behind a wall.
-  const y=who.root.position.y,house=village?.insideHouse(who.x,who.z),r=house?2.3:2.7,k=talkBlend*talkBlend*(3-2*talkBlend);
+  const y=who.root.position.y,face=who.root.scale.y>1?1.62:1,house=village?.insideHouse(who.x,who.z),r=house?2.3:2.7,k=talkBlend*talkBlend*(3-2*talkBlend);
   const from=camera.position.clone(),turnFrom=camera.quaternion.clone();
-  camera.position.set(who.x+dx*r+dz*.45,y+1.85,who.z+dz*r-dx*.45);
+  camera.position.set(who.x+dx*r+dz*.45,y+face+.45,who.z+dz*r-dx*.45);
   if(house){const {min,max}=house.box,c=THREE.MathUtils.clamp;camera.position.x=c(camera.position.x,min.x+.55,max.x-.55);camera.position.z=c(camera.position.z,min.z+.55,max.z-.55);}
-  camera.lookAt(who.x,y+1,who.z);
+  camera.lookAt(who.x,y+face-.12,who.z);
   camera.position.lerpVectors(from,camera.position.clone(),k);camera.quaternion.slerpQuaternions(turnFrom,camera.quaternion.clone(),k);
   avatar.visible=false;
  }
@@ -213,8 +213,8 @@ async function loadForest(){try{manifest=await getManifest();heroList=manifest.c
  village=buildVillage(scene,kit,heightAt);
  for(const c of village.chests)story.addChest(kit.Chest_Wood,c.matrix,c.id);
  STONE_CHESTS.forEach(([x,z],i)=>story.addChest(kit.Chest_Wood,new THREE.Matrix4().makeRotationY(i*1.7).setPosition(x,heightAt(x,z),z),"stone-"+i));
- const villagers=Object.fromEntries((manifest.villagers||[]).map(v=>[v.id,v.path]));
- await story.addPeople(id=>loader.loadAsync(ASSET_BASE_URL+villagers[id]));
+ const villagers=Object.fromEntries((manifest.villagers||[]).map(v=>[v.id,v]));
+ await story.addPeople(async id=>{const gltf=await loader.loadAsync(ASSET_BASE_URL+villagers[id].path);gltf.scene.userData.scale=villagers[id].scale;return gltf;});
  const foePaths=Object.fromEntries((manifest.enemies||[]).map(v=>["enemy:"+v.id,v.path]));
  await combat.load(p=>loader.loadAsync(ASSET_BASE_URL+(foePaths[p]||p)),Object.fromEntries((manifest.weapons||[]).map(w=>[w.id,w.path])));
  }catch(e){console.error(e);toast(e.message||"The world could not load. Check your connection and reopen the game.");}

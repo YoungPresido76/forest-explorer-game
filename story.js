@@ -69,7 +69,7 @@ export function createStory(scene,{toast,reveal,converse,changed}){
    await Promise.all(PEOPLE.map(async def=>{
     const gltf=await loadModel(def.model),root=gltf.scene,gear=[];
     root.traverse(o=>{if(/^(1H_|2H_|Knife|Throwable|Spellbook|Mug)|Shield$/.test(o.name))gear.push(o);if(o.isMesh)o.frustumCulled=false;});
-    gear.forEach(o=>o.removeFromParent());root.scale.setScalar(.8);
+    gear.forEach(o=>o.removeFromParent());root.scale.setScalar(root.userData.scale||.8);
     root.position.set(def.x,groundAt(def.x,def.z),def.z);scene.add(root);const body={x:def.x,z:def.z,r:.5};movers.push(body);
     const mixer=new THREE.AnimationMixer(root),actions=Object.fromEntries(gltf.animations.map(c=>[c.name,mixer.clipAction(c)]));
     people.push({...def,root,mixer,actions,body,route:[]});
