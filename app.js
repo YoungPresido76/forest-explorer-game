@@ -204,7 +204,8 @@ function updatePlayer(dt){
 
 async function getManifest(){const r=await fetch(MAP_MANIFEST_URL,{cache:"no-store"});if(!r.ok)throw new Error("Could not load asset manifest. Check config.js and the asset repository.");return r.json();}
 const loader=new GLTFLoader();let manifest=null;
-async function loadForest(){try{manifest=await getManifest();heroList=manifest.characters||[];if(heroList.length)selectHero(Math.max(0,heroList.findIndex(h=>h.id===store.get("forest-hero"))));
+async function loadForest(){try{manifest=await getManifest();// The grown heroes replace the first three; anyone who had picked one gets their successor.
+ heroList=(manifest.characters||[]).filter(h=>h.kind);if(heroList.length){const saved=store.get("forest-hero");selectHero(Math.max(0,heroList.findIndex(h=>h.id===saved||h.kind===saved)));}
  $("#veilText").textContent="Growing the forest…";
  const models=await Promise.all(manifest.models.map(async item=>({id:item.id,height:item.targetHeight,scene:(await loader.loadAsync(ASSET_BASE_URL+item.path)).scene})));
  plant(scene,models);
@@ -224,7 +225,7 @@ const ui=createUI({story,combat,poi,onUse:drink,onView:toggleView,
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
 loadForest();
 
-$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]),...(m.villagers||[]),...(m.enemies||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
+$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]).filter(h=>h.kind),...(m.villagers||[]),...(m.enemies||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);

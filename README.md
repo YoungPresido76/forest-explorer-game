@@ -22,4 +22,4 @@ Villagers work between dawn and dusk and sleep indoors at night. After dark the 
 Clear spells, wind, mist and rain with lightning change over time; Settings can hold any one of them. Sound is off until you turn it on in Settings.
 
 ## Grown heroes
-Warden, Seer and Stalker (Quaternius base characters, modular outfits and animations) sit beside the original three in the Heroes page.
+Warden, Seer and Stalker (Quaternius base characters, modular outfits and animations) are the playable heroes.

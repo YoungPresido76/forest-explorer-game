@@ -42,9 +42,9 @@ const HEROES={
  knight:["Sword and shield. Stands firm.",{Vigour:1,Strike:1,Reach:.18,Haste:.6}],
  mage:["Casts from a distance. Fragile.",{Vigour:.65,Strike:.9,Reach:1,Haste:.45}],
  rogue:["Twin blades. Quick to strike.",{Vigour:.77,Strike:.63,Reach:.16,Haste:1}],
- warden:["Grown swordsman. Fights as the Knight does.",{Vigour:1,Strike:1,Reach:.18,Haste:.6}],
- seer:["Staff bearer. Casts as the Mage does.",{Vigour:.65,Strike:.9,Reach:1,Haste:.45}],
- stalker:["Ranger in green. Quick as the Rogue.",{Vigour:.77,Strike:.63,Reach:.16,Haste:1}]
+ warden:["Sword in hand. Stands firm.",{Vigour:1,Strike:1,Reach:.18,Haste:.6}],
+ seer:["Casts from a distance. Fragile.",{Vigour:.65,Strike:.9,Reach:1,Haste:.45}],
+ stalker:["Ranger in green. Quick to strike.",{Vigour:.77,Strike:.63,Reach:.16,Haste:1}]
 };
 const GRID=24;
 const title=name=>name.toLowerCase().replace(/(^|\s)\w/g,c=>c.toUpperCase());
