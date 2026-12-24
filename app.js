@@ -9,6 +9,7 @@ import { createCombat, HEROES as STATS } from "./combat.js";
 import { createUI } from "./ui.js";
 import { createWaylight } from "./waylight.js";
 import { createSky } from "./sky.js";
+import { createLandscape } from "./landscape.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 const THREE_CDN="https://cdn.jsdelivr.net/npm/three@0.170.0/";
@@ -32,6 +33,7 @@ const hemi=new THREE.HemisphereLight(0xe4f2e4,0x536044,2.0);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffedcf,1.7);sun.position.set(-35,55,25);scene.add(sun);
 
 buildTerrain(scene);createRivers(scene);createBridges(scene);createFlags(scene);
+const horizon=createLandscape(scene);let talkBlend=0;
 const grass=createGrass(scene),air=createAir(scene),sound=createSound();
 $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.toggle()?"On":"Off";});
 
@@ -155,7 +157,7 @@ function updatePlayer(dt){
 
  camera.rotation.order="YXZ";
  const inside=village?.insideHouse(player.x,player.z);
- village?.update(player.x,player.z,dt,inside,firstPerson);
+ village?.update(player.x,player.z,dt,inside,firstPerson,story.people);
  if(firstPerson){camera.position.set(player.x,player.y+1.6,player.z);camera.rotation.set(pitch,yaw,0);}
  else{
   // Indoors the camera looks down from above the walls.
@@ -170,17 +172,23 @@ function updatePlayer(dt){
   camera.rotation.set(look,yaw,0);
  }
  // While someone speaks, the camera steps in to face them.
- const who=story.speaker;
+ const who=story.speaker;talkBlend=who?Math.min(1,talkBlend+dt*2.2):0;
  if(who){
   let dx=player.x-who.x,dz=player.z-who.z;const d=Math.hypot(dx,dz)||1;dx/=d;dz/=d;
-  const y=who.root.position.y,eye=new THREE.Vector3(who.x+dx*2.7+dz*.5,y+1.9,who.z+dz*2.7-dx*.5);
-  camera.position.lerp(eye,Math.min(1,dt*5));camera.lookAt(who.x,y+1,who.z);avatar.visible=false;
+  // Stay closer indoors so the camera does not end up behind a wall.
+  const y=who.root.position.y,house=village?.insideHouse(who.x,who.z),r=house?2.3:2.7,k=talkBlend*talkBlend*(3-2*talkBlend);
+  const from=camera.position.clone(),turnFrom=camera.quaternion.clone();
+  camera.position.set(who.x+dx*r+dz*.45,y+1.85,who.z+dz*r-dx*.45);
+  if(house){const {min,max}=house.box,c=THREE.MathUtils.clamp;camera.position.x=c(camera.position.x,min.x+.55,max.x-.55);camera.position.z=c(camera.position.z,min.z+.55,max.z-.55);}
+  camera.lookAt(who.x,y+1,who.z);
+  camera.position.lerpVectors(from,camera.position.clone(),k);camera.quaternion.slerpQuaternions(turnFrom,camera.quaternion.clone(),k);
+  avatar.visible=false;
  }
  $(".center-reticle").style.display=firstPerson&&!who?"block":"none";
- sky.update(dt,camera,player);riverLight.value=sky.state.daylight;
+ sky.update(dt,camera,player);horizon(camera,sky.state.haze,sky.state.night);riverLight.value=sky.state.daylight;
  cull(player.x,player.z);
  time.value+=dt;
- story.update(player,dt);
+ story.update(player,dt,sky.state.hour);
  if(combat.update(dt,player,hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z);
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});

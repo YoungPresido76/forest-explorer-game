@@ -1,7 +1,8 @@
 // Villagers, chests, the first quest and the saved satchel.
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { addObstacle, addBox } from "./world.js";
+import { addBox, movers } from "./world.js";
+import { createRoutines } from "./villagers.js";
 import { groundAt } from "./nature.js";
 
 const KEY="forest-save";
@@ -27,7 +28,7 @@ const PEOPLE=[
 const LOOT=["Healing Draught","Old Silver Ring","Iron Key","Wolf Charm","Faded Map Scrap","Moonstone","Hunter's Knife"];
 
 export function createStory(scene,{toast,reveal,converse,changed}){
- const people=[],chests=[];let talking=null;
+ const people=[],chests=[],routines=createRoutines();let talking=null;
  const commit=()=>{store();changed();};
 
  function addChest(model,matrix,id){
@@ -49,7 +50,7 @@ export function createStory(scene,{toast,reveal,converse,changed}){
   hasNews:name=>name==="Elder Maren"?save.stage===0||save.stage===2:name==="Borin the Smith"?save.bounty===0||(save.bounty===1&&save.kills>=5):false,
   // Every open task, the first one being the one the trail leads to.
   objectives(x,z){
-   const at=name=>{const p=PEOPLE.find(p=>p.name===name);return {x:p.x,z:p.z};},list=[];
+   const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p.x,z:p.z};},list=[];
    if(save.stage===0)list.push({id:"stones",title:"Meet Elder Maren",detail:"She waits in Hollowmere.",...at("Elder Maren")});
    else if(save.stage===1){const left=STONES.filter(s=>!save.seen.includes(s.id)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
     list.push({id:"stones",title:`The ${left[0].name} stone`,detail:`${save.seen.length} of 4 ward stones found`,x:left[0].x,z:left[0].z});}
@@ -69,9 +70,9 @@ export function createStory(scene,{toast,reveal,converse,changed}){
     const gltf=await loadModel(def.model),root=gltf.scene,gear=[];
     root.traverse(o=>{if(/^(1H_|2H_|Knife|Throwable|Spellbook|Mug)|Shield$/.test(o.name))gear.push(o);if(o.isMesh)o.frustumCulled=false;});
     gear.forEach(o=>o.removeFromParent());root.scale.setScalar(.8);
-    root.position.set(def.x,groundAt(def.x,def.z),def.z);scene.add(root);addObstacle(def.x,def.z,.6);
-    const mixer=new THREE.AnimationMixer(root),idle=THREE.AnimationClip.findByName(gltf.animations,"Idle");if(idle)mixer.clipAction(idle).play();
-    people.push({...def,root,mixer});
+    root.position.set(def.x,groundAt(def.x,def.z),def.z);scene.add(root);const body={x:def.x,z:def.z,r:.5};movers.push(body);
+    const mixer=new THREE.AnimationMixer(root),actions=Object.fromEntries(gltf.animations.map(c=>[c.name,mixer.clipAction(c)]));
+    people.push({...def,root,mixer,actions,body,route:[]});
    }));
   },
   // What the action button would do here.
@@ -83,9 +84,8 @@ export function createStory(scene,{toast,reveal,converse,changed}){
    if(chest)return {kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}};
    return null;
   },
-  update(player,dt){
-   for(const p of people){const d=Math.hypot(player.x-p.x,player.z-p.z);p.root.visible=d<60;if(!p.root.visible)continue;
-    const want=d<6?Math.atan2(player.x-p.x,player.z-p.z):0;p.root.rotation.y+=Math.atan2(Math.sin(want-p.root.rotation.y),Math.cos(want-p.root.rotation.y))*Math.min(1,dt*5);p.mixer.update(dt);}
+  update(player,dt,hour){
+   routines(people,dt,{hour,player,speaker:talking});
    for(const c of chests)if(c.open&&c.lid&&c.lid.rotation.x>c.shut-1.9)c.lid.rotation.x=Math.max(c.shut-1.9,c.lid.rotation.x-dt*4);
    for(const s of STONES)if(!save.seen.includes(s.id)&&Math.hypot(player.x-s.x,player.z-s.z)<6){save.seen.push(s.id);if(save.stage===1&&save.seen.length===4)save.stage=2;commit();toast(`${s.name} stone found. ${save.seen.length} of 4.`,true);}
   }

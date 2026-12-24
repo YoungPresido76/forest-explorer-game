@@ -15,7 +15,13 @@ const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCr
  ...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-62+i*2,54,0]),...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-38+i*2,54,0])];
 const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Bed|Table_Large|Bookcase|Cabinet|Chest|Anvil|Workbench|WeaponStand|Prop_WoodenFence|Nightstand)/;
 
+// Where the lantern hangs over each front door.
+export const LANTERNS=HOUSES.map(h=>{const a=h.rot*Math.PI/2,W=h.w/2,u=-W+1+Math.floor(W/2)*2,out=h.d/2+.55;return {x:h.x+u*Math.cos(a)+out*Math.sin(a),z:h.z-u*Math.sin(a)+out*Math.cos(a),y:2.75};});
+// The warm panes behind every window; the sky fades them in at night.
+export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
+
 export function buildVillage(scene,models,heightAt){
+ const panes=[];
  const places={},doors=[],houses=[],chests=[];
  const M=(x,y,z,ry=0)=>new THREE.Matrix4().makeRotationY(ry).setPosition(x,y,z);
  const put=(list,id,m)=>(list[id]??=[]).push(m);
@@ -31,8 +37,9 @@ export function buildVillage(scene,models,heightAt){
   const side=(n,make,ry,isFront)=>{for(let i=0;i<n;i++){const u=-n+1+i*2,[x,z]=make(u);
    const door=isFront&&i===doorAt,window=!door&&(i+(isFront?0:1))%2===0;
    at(`Wall_${h.wall}_${door?"Door_Round":window?"Window_Wide_Round":"Straight"}`,x,0,z,ry);
-   if(window)at("Window_Wide_Round1",x,0,z,ry);
+   if(window)panes.push(at("Window_Wide_Round1",x,0,z,ry));
    if(door){at("DoorFrame_Round_WoodDark",x,0,z,ry);
+    if(models.Lantern_Wall)put(places,"Lantern_Wall",base.clone().multiply(M(x,2.3,z+.05,0)).multiply(new THREE.Matrix4().makeScale(.7,.7,.7)));
     const pivot=new THREE.Group();pivot.applyMatrix4(base.clone().multiply(M(x,0,z,ry)).multiply(M(-.53,0,-.08)));
     const leaf=models.Door_1_Round.clone(true);pivot.add(leaf);scene.add(pivot);
     const centre=new THREE.Vector3(x,0,z).applyMatrix4(base);doors.push({leaf,x:centre.x,z:centre.z,open:0});
@@ -54,12 +61,16 @@ export function buildVillage(scene,models,heightAt){
  }
  for(const [id,x,z,ry] of OUTSIDE){const m=M(x,heightAt(x,z),z,ry);put(places,id,m);if(SOLID.test(id))solid(id,m,.1);}
  instance(scene,models,places,false);
+ // One arched pane per window.
+ const arch=new THREE.Shape();arch.moveTo(-.52,1.08);arch.lineTo(.52,1.08);arch.lineTo(.52,2.08);arch.absarc(0,2.08,.52,0,Math.PI,false);arch.lineTo(-.52,1.08);
+ const glow=new THREE.InstancedMesh(new THREE.ShapeGeometry(arch,8),windowGlow,panes.length),shift=new THREE.Matrix4().makeTranslation(0,0,.02);
+ panes.forEach((m,i)=>glow.setMatrixAt(i,m.clone().multiply(shift)));glow.computeBoundingSphere();scene.add(glow);
 
  return {
   houses,chests,
   insideHouse:(x,z)=>houses.find(h=>x>h.box.min.x&&x<h.box.max.x&&z>h.box.min.z&&z<h.box.max.z),
-  update(x,z,dt,inside,firstPerson){
-   for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
+  update(x,z,dt,inside,firstPerson,walkers=[]){
+   for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2||walkers.some(w=>w.route?.length&&Math.hypot(w.x-d.x,w.z-d.z)<2.4)?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
    // Lift the roof out of view so the third-person camera can see indoors.
    for(const h of houses)h.roof.visible=firstPerson||h!==inside;
   }

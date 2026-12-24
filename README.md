@@ -14,3 +14,6 @@ Desktop: WASD, Shift to walk, Space to jump, E act, F attack, V view, C hero, M 
 - Codex: Journey, Satchel, Atlas (tap to set a waymark), Heroes, Settings.
 
 Fonts are bundled in `fonts/` (licences in `fonts/LICENSES.txt`).
+
+## Village life
+Villagers work between dawn and dusk and sleep indoors at night. After dark the view closes in, windows glow and a lantern lights each front door.

@@ -58,8 +58,10 @@ export function heightAt(x,z){
 const obstacles=new Map();
 export function addObstacle(x,z,r){const k=Math.floor(x/8)+","+Math.floor(z/8);(obstacles.get(k)||obstacles.set(k,[]).get(k)).push({x,z,r});}
 const boxes=[];
+// Things that walk about.
+export const movers=[];
 export function addBox(x1,z1,x2,z2){boxes.push([x1,z1,x2,z2]);}
-export function collides(x,z){if(boxes.some(([a,b,c,d])=>x>a-.25&&x<c+.25&&z>b-.25&&z<d+.25))return true;const cx=Math.floor(x/8),cz=Math.floor(z/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of obstacles.get((cx+i)+","+(cz+j))||[])if(Math.hypot(x-o.x,z-o.z)<o.r)return true;return false;}
+export function collides(x,z){if(movers.some(o=>Math.hypot(x-o.x,z-o.z)<o.r))return true;if(boxes.some(([a,b,c,d])=>x>a-.25&&x<c+.25&&z>b-.25&&z<d+.25))return true;const cx=Math.floor(x/8),cz=Math.floor(z/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of obstacles.get((cx+i)+","+(cz+j))||[])if(Math.hypot(x-o.x,z-o.z)<o.r)return true;return false;}
 
 const dirt=new THREE.Color(0x8d7a5a),rock=new THREE.Color(0x5d625c);
 export function groundColor(x,z,h,c){
@@ -79,14 +81,34 @@ export function buildTerrain(scene){
 
 // What grows where: [model, amount per 48 m cell]
 const GROW={
- hollow:[["CommonTree_1",5],["CommonTree_3",4],["CommonTree_5",5],["Bush_Common",8],["Bush_Common_Flowers",4],["Grass_Common_Short",40],["Grass_Wispy_Tall",35],["Fern_1",22],["Plant_1_Big",6],["Rock_Medium_1",3],["Flower_3_Group",8]],
- pines:[["Pine_1",6],["Pine_2",6],["Pine_5",5],["Rock_Medium_3",5],["Rock_Medium_2",4],["Fern_1",14],["Grass_Common_Short",40],["Mushroom_Common",5]],
+ hollow:[["Pine_1",2],["Pine_5",1],["Flower_4_Group",8],["CommonTree_1",5],["CommonTree_3",4],["CommonTree_5",5],["Bush_Common",8],["Bush_Common_Flowers",4],["Grass_Common_Short",40],["Grass_Wispy_Tall",35],["Fern_1",22],["Plant_1_Big",6],["Rock_Medium_1",3],["Flower_3_Group",8]],
+ pines:[["Pine_1",9],["Pine_2",9],["Pine_5",8],["Rock_Medium_3",5],["Rock_Medium_2",4],["Fern_1",14],["Grass_Common_Short",40],["Mushroom_Common",5]],
  twisted:[["TwistedTree_1",4],["TwistedTree_3",4],["Mushroom_Common",14],["Mushroom_Laetiporus",8],["Fern_1",18],["Plant_1_Big",10],["Grass_Wispy_Tall",30],["Rock_Medium_2",3]],
  marsh:[["DeadTree_1",4],["DeadTree_3",3],["Rock_Medium_1",4],["Rock_Medium_3",2],["Grass_Wispy_Tall",60],["Mushroom_Laetiporus",4]],
  meadow:[["CommonTree_3",2],["Flower_3_Group",30],["Flower_4_Group",30],["Grass_Common_Short",40],["Grass_Wispy_Tall",70],["Bush_Common_Flowers",6]]
 };
 const RADIUS={CommonTree:.7,Pine:.7,TwistedTree:1.3,DeadTree:.7,Rock_Medium_1:1,Rock_Medium_2:.8,Rock_Medium_3:1.4};
 const cells=[];
+
+// Hand-placed planting: stones and reeds along the rivers, and tall pines around the Watcher's Cabin.
+function dressing(){
+ const list=[];let r=4242;const rn=(a,b)=>a+(r=(r*16807)%2147483647)/2147483647*(b-a);
+ const BANK=[["Rock_Medium_1",.18,.45],["Rock_Medium_2",.3,.6],["Grass_Wispy_Tall",.9,1.5],["Grass_Wispy_Tall",.9,1.4],["Flower_3_Group",.7,1.1],["Fern_1",.8,1.2]];
+ for(const river of RIVERS)for(let i=1;i<river.length;i++){
+  const [ax,az]=river[i-1],[bx,bz]=river[i],len=Math.hypot(bx-ax,bz-az);
+  for(let d=0;d<len;d+=1.7)for(const side of[-1,1]){
+   const off=rn(4.4,6.4),x=ax+(bx-ax)*d/len-(bz-az)/len*off*side+rn(-.6,.6),z=az+(bz-az)*d/len+(bx-ax)/len*off*side+rn(-.6,.6);
+   const [id,a,b]=BANK[Math.floor(rn(0,BANK.length))];
+   if(pathDist(x,z)<4||riverDist(x,z)<3.9||Math.max(Math.abs(x),Math.abs(z))>LIMIT)continue;
+   list.push({id,x,z,scale:rn(a,b),rot:rn(0,6.28)});
+  }
+ }
+ for(let i=0;i<26;i++){const a=i/26*6.283+rn(-.1,.1),d=rn(8.5,14),x=-13+Math.cos(a)*d,z=-15+Math.sin(a)*d;
+  if(pathDist(x,z)<3.2||riverDist(x,z)<7)continue;list.push({id:["Pine_1","Pine_2","Pine_5"][i%3],x,z,scale:rn(.8,1.15),rot:rn(0,6.28),solid:.6});}
+ for(let i=0;i<40;i++){const a=rn(0,6.283),d=rn(3.6,8),x=-13+Math.cos(a)*d,z=-15+Math.sin(a)*d;
+  if(pathDist(x,z)<1.6||(Math.abs(x+13)<3&&Math.abs(z+15)<3))continue;list.push({id:["Flower_3_Group","Flower_4_Group","Bush_Common_Flowers","Fern_1"][i%4],x,z,scale:rn(.6,1),rot:rn(0,6.28)});}
+ return list;
+}
 
 // Turn a loaded model into flat parts that can be instanced, normalised to the target height.
 function toParts(scene,height,sway){
@@ -99,12 +121,16 @@ function toParts(scene,height,sway){
 }
 
 export function plant(scene,models){
- const parts=Object.fromEntries(models.map(m=>[m.id,toParts(m.scene,m.height,/^(Rock|Mushroom)/.test(m.id)?0:m.height>4?.0026:.11)]));
+ const parts=Object.fromEntries(models.map(m=>[m.id,toParts(m.scene,/^Pine/.test(m.id)?m.height*1.4:m.height,/^(Rock|Mushroom)/.test(m.id)?0:m.height>4?.0022:.11)]));
+ const extra=dressing();
  const half=Math.ceil(LIMIT/CELL)*CELL,dummy=new THREE.Object3D();
  for(let cx=-half;cx<half;cx+=CELL)for(let cz=-half;cz<half;cz+=CELL){
   const group=new THREE.Group(),zone=zoneAt(cx+CELL/2,cz+CELL/2);
-  for(const [id,count] of GROW[zone.id]){
+  const counts=Object.fromEntries(GROW[zone.id]),here=extra.filter(e=>e.x>=cx&&e.x<cx+CELL&&e.z>=cz&&e.z<cz+CELL);
+  for(const id of new Set([...Object.keys(counts),...here.map(e=>e.id)])){
+   const count=counts[id]||0;
    if(!parts[id])continue;const spots=[];
+   for(const e of here)if(e.id===id){spots.push([e.x,heightAt(e.x,e.z)-.05,e.z,e.scale,e.rot]);if(e.solid)addObstacle(e.x,e.z,e.solid);}
    for(let i=0;i<count;i++){
     const x=cx+rand(0,CELL),z=cz+rand(0,CELL),scale=rand(.8,1.2),rot=rand(0,6.28);
     const r=RADIUS[id]||RADIUS[id.split("_")[0]];

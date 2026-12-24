@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { skyAt, heightAt } from "./world.js";
 import { time } from "./nature.js";
+import { LANTERNS, windowGlow } from "./village.js";
 
 const DAY=600; // seconds for a full day and night
 const PRESETS={flow:null,dawn:.265,day:.5,dusk:.735,night:0};
@@ -17,7 +18,6 @@ const KEYS=[
  [.8,  0x101a40,0x3c3a66,0xaec4ff,.9, 0x8a94cc,0x3c4050,1.55,.95],
  [1,   0x060c22,0x1f3055,0xaec4ff,1.15,0x8ba0e0,0x3c4356,1.6,1]
 ];
-const DOORS=[[-45,30.6],[-57.4,41],[-31.6,43],[-45,53.4],[-12,-12.4]];
 
 export function createSky(scene,{hemi,sun,preset="flow"}){
  const c=()=>({value:new THREE.Color()});
@@ -51,12 +51,12 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
  const glow=document.createElement("canvas");glow.width=glow.height=64;
  const g=glow.getContext("2d"),r=g.createRadialGradient(32,32,0,32,32,32);
  r.addColorStop(0,"rgba(255,235,180,1)");r.addColorStop(.18,"rgba(255,185,90,.85)");r.addColorStop(1,"rgba(255,140,50,0)");g.fillStyle=r;g.fillRect(0,0,64,64);
- const map=new THREE.CanvasTexture(glow),lamps=DOORS.map(([x,z])=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));s.position.set(x+1,heightAt(x,z)+2.25,z);s.scale.setScalar(1.6);scene.add(s);return s;});
+ const map=new THREE.CanvasTexture(glow),lamps=LANTERNS.map(({x,y,z})=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));s.position.set(x,heightAt(x,z)+y,z);s.scale.setScalar(1.25);scene.add(s);return s;});
  const lights=[0,1].map(()=>{const l=new THREE.PointLight(0xffaa55,0,13,1.4);scene.add(l);return l;});
 
  let hour=+(localGet("forest-hour")??.36),mode=PRESETS[preset]===undefined?"flow":preset,since=0;
  const a=new THREE.Color(),b=new THREE.Color(),zone=new THREE.Color();
- const state={night:0,daylight:1};
+ const state={night:0,daylight:1,hour:.36,haze:new THREE.Color()};
  function localGet(k){try{return localStorage.getItem(k);}catch{return null;}}
  function mix(i,t,k,out){a.setHex(KEYS[i][k]);b.setHex(KEYS[i+1][k]);return out.copy(a).lerp(b,t);}
  return {
@@ -73,7 +73,9 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
    skyAt(player.x,player.z,zone);const lum=.25+.75*(1-night);
    const eerie=Math.min(1,Math.max(0,(Math.hypot(player.x,player.z)-30)/50));
    u.horizon.value.lerp(zone.multiplyScalar(lum),eerie*.65);u.zenith.value.lerp(zone,eerie*.3);
-   scene.fog.color.copy(u.horizon.value);
+   scene.fog.color.copy(u.horizon.value);state.haze.copy(u.horizon.value);state.hour=h;
+   // You cannot see far in the dark.
+   scene.fog.near=30-22*night;scene.fog.far=88-54*night;
    sun.intensity=num(4);mix(i,t,5,hemi.color);mix(i,t,6,hemi.groundColor);hemi.intensity=num(7);
    // Sun rises in the east (+x); the moon sits opposite and lights the night.
    const angle=(h-.25)*Math.PI*2;u.sunDir.value.set(Math.cos(angle),Math.sin(angle),.35).normalize();
@@ -82,8 +84,9 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
    u.cover.value=.47+.13*Math.sin(time.value*.011);
    dome.position.copy(camera.position);
    lamps.forEach(s=>{s.visible=night>.15;s.material.opacity=night*(.85+.15*Math.sin(time.value*7+s.position.x));});
-   const near=DOORS.map(([x,z])=>[Math.hypot(x-player.x,z-player.z),x,z]).sort((p,q)=>p[0]-q[0]);
-   lights.forEach((l,k)=>{const [,x,z]=near[k];l.position.set(x+.6,heightAt(x,z)+2.3,z);l.intensity=night*7;});
+   windowGlow.opacity=night*.82;
+   const near=[...LANTERNS].sort((p,q)=>Math.hypot(p.x-player.x,p.z-player.z)-Math.hypot(q.x-player.x,q.z-player.z));
+   lights.forEach((l,k)=>{const {x,y,z}=near[k];l.position.set(x,heightAt(x,z)+y-.1,z);l.intensity=night*9;});
   }
  };
 }
