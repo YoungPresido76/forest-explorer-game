@@ -45,9 +45,9 @@ const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),co
 const combat=createCombat(scene,{toast,reward:g=>story.kill(g),damageBonus:()=>story.damageBonus(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
 function attack(){
  if(story.talking||!hero)return;
- const dir=combat.attack(hero.def.id,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
+ const dir=combat.attack(hero.def.kind||hero.def.id,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
  if(dir===null)return;facing=dir;
- const a=hero.actions.attack;if(a){hero.actions[hero.current]?.fadeOut(.08);a.reset();a.setLoop(THREE.LoopOnce);a.timeScale=a.getClip().duration/Math.min(.75,STATS[hero.def.id].cooldown);a.fadeIn(.08).play();hero.current="attack";}
+ const a=hero.actions.attack;if(a){hero.actions[hero.current]?.fadeOut(.08);a.reset();a.setLoop(THREE.LoopOnce);a.timeScale=a.getClip().duration/Math.min(.75,STATS[hero.def.kind||hero.def.id].cooldown);a.fadeIn(.08).play();hero.current="attack";}
 }
 function drink(){if(combat.health<1&&story.use("Healing Draught")){combat.heal(.6);toast("You drink the draught.");}else toast(combat.health<1?"No Healing Draught in your satchel.":"You are unhurt.");}
 $("#healBtn").addEventListener("click",drink);
@@ -114,11 +114,11 @@ function loadHero(def){
   const extras=[];root.traverse(o=>{if(/^(1H_|2H_|Knife|Throwable|Spellbook)|Shield$/.test(o.name)&&!def.show.includes(o.name))extras.push(o);});
   extras.forEach(o=>o.removeFromParent());
   root.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
-  root.scale.setScalar(.8);
+  root.scale.setScalar(def.scale||.8);root.getObjectByName("Sword")?.scale.multiplyScalar(.8);
   const mixer=new THREE.AnimationMixer(root),actions={};
   for(const name of ["Idle","Walking_A","Running_A","Jump_Idle"]){const clip=THREE.AnimationClip.findByName(gltf.animations,name);if(clip)actions[name]=mixer.clipAction(clip);}
   const death=THREE.AnimationClip.findByName(gltf.animations,"Death_A");if(death){actions.Death_A=mixer.clipAction(death);actions.Death_A.setLoop(THREE.LoopOnce);actions.Death_A.clampWhenFinished=true;}
-  const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip);if(hit)actions.attack=mixer.clipAction(hit);
+  const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip)||THREE.AnimationClip.findByName(gltf.animations,def.attack);if(hit)actions.attack=mixer.clipAction(hit);
   actions.Idle?.play();
   return {def,root,mixer,actions,current:"Idle"};
  }).catch(e=>{heroes.delete(def.id);throw e;}));
@@ -195,7 +195,7 @@ function updatePlayer(dt){
  cull(player.x,player.z);
  time.value+=dt;
  story.update(player,dt,sky.state.hour);
- if(combat.update(dt,player,hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z);
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z);
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  waylight(dt,player,ui.goal,ui.waylight);
