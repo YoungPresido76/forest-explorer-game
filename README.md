@@ -17,3 +17,6 @@ Fonts are bundled in `fonts/` (licences in `fonts/LICENSES.txt`).
 
 ## Village life
 Villagers work between dawn and dusk and sleep indoors at night. After dark the view closes in, windows glow and a lantern lights each front door.
+
+## Weather and sound
+Clear spells, wind, mist and rain with lightning change over time; Settings can hold any one of them. Sound is off until you turn it on in Settings.

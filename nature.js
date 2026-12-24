@@ -4,15 +4,16 @@ import { RIVERS, PATHS, SIZE, WATER, heightAt, groundColor, pathDist, riverDist,
 import { VILLAGE, HOUSES } from "./village.js";
 
 export const time={value:0};
+export const windPower={value:1};
 
 // Sway anything instanced: the higher the vertex, the further it moves.
 export function addWind(material,amount){
- material.onBeforeCompile=s=>{s.uniforms.windTime=time;
-  s.vertexShader="uniform float windTime;\n"+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+ material.onBeforeCompile=s=>{s.uniforms.windTime=time;s.uniforms.windPower=windPower;
+  s.vertexShader="uniform float windTime,windPower;\n"+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
   #ifdef USE_INSTANCING
   float phase=instanceMatrix[3].x*.21+instanceMatrix[3].z*.17;
   float gust=.65+.35*sin(windTime*.5+phase*.3);
-  float bend=${amount.toFixed(5)}*position.y*position.y*gust;
+  float bend=${amount.toFixed(5)}*position.y*position.y*gust*windPower;
   transformed.x+=sin(windTime*1.6+phase)*bend;
   transformed.z+=cos(windTime*1.2+phase*1.3)*bend*.6;
   #endif`);};
@@ -60,10 +61,10 @@ function tuft(){
 }
 
 export function createGrass(scene){
- const maps=groundMaps(),uniforms={windTime:time,player:{value:new THREE.Vector3()},info:{value:maps.info},tint:{value:maps.colour}};
+ const maps=groundMaps(),uniforms={windTime:time,windPower,player:{value:new THREE.Vector3()},info:{value:maps.info},tint:{value:maps.colour}};
  const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
  material.onBeforeCompile=s=>{Object.assign(s.uniforms,uniforms);
-  s.vertexShader="attribute vec4 spot;uniform float windTime;uniform vec3 player;uniform sampler2D info,tint;varying vec3 vBlade;\n"+s.vertexShader.replace("#include <begin_vertex>",`
+  s.vertexShader="attribute vec4 spot;uniform float windTime,windPower;uniform vec3 player;uniform sampler2D info,tint;varying vec3 vBlade;\n"+s.vertexShader.replace("#include <begin_vertex>",`
   vec2 at=mod(spot.xy-player.xz+${PATCH/2}.,${PATCH}.)+player.xz-${PATCH/2}.;
   vec2 st=at/${SIZE}.+.5;vec4 g=texture2D(info,st);
   float fade=1.-smoothstep(${PATCH*.34},${PATCH*.49},distance(at,player.xz));
@@ -72,7 +73,7 @@ export function createGrass(scene){
   vec3 transformed=vec3(position.x*c-position.z*s,position.y,position.x*s+position.z*c)*size;
   float t2=uv.y*uv.y;
   float wave=sin(windTime*1.9-at.x*.22-at.y*.16)+.45*sin(windTime*3.7+at.x*.9+at.y*.7);
-  transformed.x+=wave*.16*t2*size;transformed.z+=wave*.09*t2*size;
+  transformed.x+=wave*.16*windPower*t2*size;transformed.z+=wave*.09*windPower*t2*size;
   vec2 away=at-player.xz;float near=1.-smoothstep(.2,1.1,length(away));
   transformed.xz+=normalize(away+.001)*near*.45*uv.y;transformed.y*=1.-near*.4;
   transformed.xz+=at;transformed.y+=g.r-.03;
@@ -186,21 +187,43 @@ export function createAir(scene){
   u.fade.value=id==="pines"?.6*(1-night*.5):.12+.6*night;};
 }
 
-// Wind and water made in the browser, so there are no sound files to download.
+// Every sound is made in the browser, so there are no sound files to download.
 export function createSound(){
- let ctx,windGain,waterGain,master,on=false;
+ let ctx,windGain,windTone,waterGain,rainGain,cricketGain,master,on=false,nextCall=4,heard=0,noise;
  function start(){
   ctx=new (window.AudioContext||window.webkitAudioContext)();
-  const buffer=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate),d=buffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  noise=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   master=ctx.createGain();master.connect(ctx.destination);
-  const layer=(type,freq,q)=>{const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=buffer;s.loop=true;f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=0;s.connect(f).connect(g).connect(master);s.start(0,Math.random()*3);return g;};
-  windGain=layer("lowpass",420,.7);waterGain=layer("bandpass",1100,.6);
+  const layer=(type,freq,q)=>{const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;s.loop=true;f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=0;s.connect(f).connect(g).connect(master);s.start(0,Math.random()*3);return {g,f};};
+  ({g:windGain,f:windTone}=layer("lowpass",420,.7));waterGain=layer("bandpass",1100,.6).g;rainGain=layer("highpass",1800,.3).g;
+  // Crickets: a high tone chopped into quick chirps.
+  const tone=ctx.createOscillator(),chop=ctx.createOscillator(),depth=ctx.createGain(),pulse=ctx.createGain();
+  tone.frequency.value=4300;chop.type="square";chop.frequency.value=17;depth.gain.value=.5;pulse.gain.value=.5;
+  cricketGain=ctx.createGain();cricketGain.gain.value=0;chop.connect(depth).connect(pulse.gain);tone.connect(pulse).connect(cricketGain).connect(master);tone.start();chop.start();
+ }
+ // One soft note that slides from one pitch to another.
+ function note(from,to,at,length,level,type="sine"){
+  const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+at;o.type=type;
+  o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+length);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+length*.2);g.gain.exponentialRampToValueAtTime(.001,t+length);
+  o.connect(g).connect(master);o.start(t);o.stop(t+length+.05);
+ }
+ const owl=()=>{note(390,340,0,.45,.12);note(360,320,.6,.2,.09);note(360,310,.85,.55,.11);};
+ const bird=()=>{const base=2200+Math.random()*1400;for(let i=0;i<2+Math.random()*4;i++)note(base,base*(1.15+Math.random()*.4),i*.13,.09,.05);};
+ function thunder(){
+  const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),t=ctx.currentTime+.8;s.buffer=noise;f.type="lowpass";f.frequency.value=170;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+.15);g.gain.exponentialRampToValueAtTime(.001,t+3.2);s.connect(f).connect(g).connect(master);s.start(t);s.stop(t+3.3);
  }
  document.addEventListener("visibilitychange",()=>{if(ctx)document.visibilityState==="visible"&&on?ctx.resume():ctx.suspend();});
  return {
   toggle(){if(!ctx)start();on=!on;on?ctx.resume():ctx.suspend();return on;},
-  update(position){if(!on)return;const now=ctx.currentTime,t=time.value;
-   windGain.gain.setTargetAtTime(.09+.05*Math.sin(t*.5)+.03*Math.sin(t*1.3),now,.4);
-   waterGain.gain.setTargetAtTime(.16*(1-smooth(4,24,riverDist(position.x,position.z))),now,.3);}
+  update(position,dt,weather,night,indoors){if(!on)return;const now=ctx.currentTime,t=time.value,wall=indoors?.35:1;
+   windGain.gain.setTargetAtTime(wall*(.04+.22*weather.wind)*(1+.45*Math.sin(t*.5)+.25*Math.sin(t*1.3)),now,.4);
+   windTone.frequency.setTargetAtTime(280+520*weather.wind+90*Math.sin(t*.7),now,.5);
+   waterGain.gain.setTargetAtTime(wall*.16*(1-smooth(4,24,riverDist(position.x,position.z))),now,.3);
+   rainGain.gain.setTargetAtTime(weather.rain*(indoors?.06:.2),now,.6);
+   cricketGain.gain.setTargetAtTime(night*(1-weather.rain)*wall*.012*(Math.sin(t*1.9)>-.3?1:0),now,.15);
+   if((nextCall-=dt)<0){nextCall=5+Math.random()*9;if(weather.rain<.3&&!indoors)night>.6?owl():night<.3&&bird();}
+   if(weather.thunder!==heard){heard=weather.thunder;thunder();}}
  };
 }

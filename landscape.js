@@ -25,7 +25,7 @@ function peaks(scene){
   void main(){
    vec3 rock=k.z>.5?vec3(.045,.11,.085):vec3(.12,.14,.2);
    vec3 col=mix(rock,vec3(.82,.86,.93),k.x)*(.75+.45*k.y);
-   col*=1.-.85*night;
+   col*=1.-.95*night;
    // Distance haze, thickest at the foot.
    float h=mix(k.z>.5?.42:.55,.97,1.-smoothstep(-2.,14.,p.y));
    gl_FragColor=vec4(mix(col,haze,h),1.);

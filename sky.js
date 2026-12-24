@@ -51,7 +51,7 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
  const glow=document.createElement("canvas");glow.width=glow.height=64;
  const g=glow.getContext("2d"),r=g.createRadialGradient(32,32,0,32,32,32);
  r.addColorStop(0,"rgba(255,235,180,1)");r.addColorStop(.18,"rgba(255,185,90,.85)");r.addColorStop(1,"rgba(255,140,50,0)");g.fillStyle=r;g.fillRect(0,0,64,64);
- const map=new THREE.CanvasTexture(glow),lamps=LANTERNS.map(({x,y,z})=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));s.position.set(x,heightAt(x,z)+y,z);s.scale.setScalar(1.25);scene.add(s);return s;});
+ const map=new THREE.CanvasTexture(glow),lamps=LANTERNS.map(({x,y,z})=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false,fog:false,blending:THREE.AdditiveBlending}));s.position.set(x,heightAt(x,z)+y,z);s.scale.setScalar(1.25);scene.add(s);return s;});
  const lights=[0,1].map(()=>{const l=new THREE.PointLight(0xffaa55,0,13,1.4);scene.add(l);return l;});
 
  let hour=+(localGet("forest-hour")??.36),mode=PRESETS[preset]===undefined?"flow":preset,since=0;
@@ -63,7 +63,7 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
   state,
   get mode(){return mode;},
   set mode(m){mode=m;},
-  update(dt,camera,player){
+  update(dt,camera,player,weather){
    if(mode==="flow"){hour=(hour+dt/DAY)%1;if((since+=dt)>5){since=0;try{localStorage.setItem("forest-hour",hour.toFixed(3));}catch{}}}
    const h=mode==="flow"?hour:PRESETS[mode];
    let i=0;while(h>KEYS[i+1][0])i++;
@@ -75,13 +75,19 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
    u.horizon.value.lerp(zone.multiplyScalar(lum),eerie*.65);u.zenith.value.lerp(zone,eerie*.3);
    scene.fog.color.copy(u.horizon.value);state.haze.copy(u.horizon.value);state.hour=h;
    // You cannot see far in the dark.
-   scene.fog.near=30-22*night;scene.fog.far=88-54*night;
-   sun.intensity=num(4);mix(i,t,5,hemi.color);mix(i,t,6,hemi.groundColor);hemi.intensity=num(7);
+   const {fog=0,rain=0,cloud=0,flash=0}=weather||{};
+   // Cloud turns the sky grey; mist and rain close the view in.
+   const lum2=.022+.6*(1-night),thick=1-.65*night; // mist adds less to an already dark nightzone.setRGB(lum2*.82,lum2*.9,lum2);
+   const grey=Math.max(cloud*.7,fog*.85);
+   u.horizon.value.lerp(zone,grey);u.zenith.value.lerp(zone.multiplyScalar(.7),grey);
+   scene.fog.color.copy(u.horizon.value);state.haze.copy(u.horizon.value);
+   scene.fog.near=(30-22*night)*(1-.85*fog*thick)*(1-.3*rain*thick);scene.fog.far=(88-54*night)*(1-.52*fog*thick)*(1-.22*rain*thick);
+   sun.intensity=num(4)*(1-.6*grey);mix(i,t,5,hemi.color);mix(i,t,6,hemi.groundColor);hemi.intensity=num(7)*(1-.18*grey)+flash*flash*5;
    // Sun rises in the east (+x); the moon sits opposite and lights the night.
    const angle=(h-.25)*Math.PI*2;u.sunDir.value.set(Math.cos(angle),Math.sin(angle),.35).normalize();
    sun.position.copy(u.sunDir.value).multiplyScalar(60);if(sun.position.y<0)sun.position.multiplyScalar(-1);sun.position.y=Math.max(sun.position.y,12);
-   u.night.value=state.night=night;state.daylight=.3+.7*(1-night);
-   u.cover.value=.47+.13*Math.sin(time.value*.011);
+   u.night.value=state.night=night;state.daylight=(.3+.7*(1-night))*(1-.35*grey);
+   u.cover.value=.47+.13*Math.sin(time.value*.011)+.4*Math.max(cloud,fog*.8);u.glow.value.multiplyScalar(1-grey);
    dome.position.copy(camera.position);
    lamps.forEach(s=>{s.visible=night>.15;s.material.opacity=night*(.85+.15*Math.sin(time.value*7+s.position.x));});
    windowGlow.opacity=night*.82;

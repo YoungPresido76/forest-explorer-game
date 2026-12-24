@@ -9,6 +9,8 @@ import { createCombat, HEROES as STATS } from "./combat.js";
 import { createUI } from "./ui.js";
 import { createWaylight } from "./waylight.js";
 import { createSky } from "./sky.js";
+import { createWeather } from "./weather.js";
+import { HOUSES } from "./village.js";
 import { createLandscape } from "./landscape.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
@@ -88,6 +90,10 @@ const player=new THREE.Vector3(0,0,13);
 let lift=0,velY=0,facing=Math.PI,camDist=5.6;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const sky=createSky(scene,{hemi,sun,preset:store.get("forest-time")||"flow"});
+const weather=createWeather(scene,HOUSES,store.get("forest-weather")||"changing");
+const SKIES={changing:"Changing",clear:"Clear",windy:"Windy",fog:"Mist",rain:"Rain"};
+$("#weatherBtn").textContent=SKIES[weather.mode]||"Changing";
+$("#weatherBtn").addEventListener("click",()=>{const keys=Object.keys(SKIES),next=keys[(keys.indexOf(weather.mode)+1)%keys.length];weather.mode=next;store.set("forest-weather",next);$("#weatherBtn").textContent=SKIES[next];});
 const TIMES={flow:"Flowing",dawn:"Dawn",day:"Day",dusk:"Dusk",night:"Night"};
 $("#timeBtn").textContent=TIMES[sky.mode];
 $("#timeBtn").addEventListener("click",()=>{const keys=Object.keys(TIMES),next=keys[(keys.indexOf(sky.mode)+1)%keys.length];sky.mode=next;store.set("forest-time",next);$("#timeBtn").textContent=TIMES[next];sky.update(0,camera,player);renderer.render(scene,camera);});
@@ -185,7 +191,7 @@ function updatePlayer(dt){
   avatar.visible=false;
  }
  $(".center-reticle").style.display=firstPerson&&!who?"block":"none";
- sky.update(dt,camera,player);horizon(camera,sky.state.haze,sky.state.night);riverLight.value=sky.state.daylight;
+ weather.update(dt,player,sky.state);sky.update(dt,camera,player,weather.state);horizon(camera,sky.state.haze,sky.state.night);riverLight.value=sky.state.daylight;
  cull(player.x,player.z);
  time.value+=dt;
  story.update(player,dt,sky.state.hour);
@@ -193,7 +199,7 @@ function updatePlayer(dt){
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  waylight(dt,player,ui.goal,ui.waylight);
- grass(player,dt);air(player,sky.state.night);sound.update(player);
+ grass(player,dt);air(player,sky.state.night);sound.update(player,dt,weather.state,sky.state.night,!!village?.insideHouse(player.x,player.z));
 }
 
 async function getManifest(){const r=await fetch(MAP_MANIFEST_URL,{cache:"no-store"});if(!r.ok)throw new Error("Could not load asset manifest. Check config.js and the asset repository.");return r.json();}
