@@ -1,7 +1,7 @@
 // Foes, attacks and health.
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { collides } from "./world.js";
+import { collides, riverDist } from "./world.js";
 import { groundAt } from "./nature.js";
 
 export const HEROES={
@@ -37,10 +37,10 @@ export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
  }
  function rise(f){
   f.hp=f.kind.hp;f.state="rise";f.clock=f.actions.Rise?2.2:.5;f.x=f.home.x;f.z=f.home.z;f.root.position.set(f.x,groundAt(f.x,f.z),f.z);
-  f.current=null;f.mixer.stopAllAction();if(f.actions.Rise)play(f,"Rise",true,2.2);else play(f,"Idle");
+  f.current=null;f.alert=f.returning=false;f.stuck=0;f.avoid=0;f.mixer.stopAllAction();if(f.actions.Rise)play(f,"Rise",true,2.2);else play(f,"Idle");
  }
  function strike(f,amount){
-  f.hp-=amount;f.alert=true;onHit(f.x,f.root.position.y+f.kind.height-.3,f.z,Math.round(amount),false);
+  f.hp-=amount;f.alert=true;f.returning=false;onHit(f.x,f.root.position.y+f.kind.height-.3,f.z,Math.round(amount),false);
   if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead);return;}
   if(f.state!=="swing"){f.state="hurt";f.clock=.35;play(f,"Hit",true,.35);}
  }
@@ -104,17 +104,38 @@ export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
      if(f.clock<=0)f.state="roam";
     }else{
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
-     if(d<(f.kind.sight||13))f.alert=true;if(far>30||d>26||down)f.alert=false;
+     // Once it gives up, a foe goes all the way home before it looks for you again.
+     if(f.returning){if(far<6)f.returning=false;}
+     else if(far>30||(f.alert&&(d>26||down))){f.returning=true;f.alert=false;}
+     else if(d<(f.kind.sight||13)&&!down)f.alert=true;
      const goal=f.alert?player:f.home,gx=goal.x-f.x,gz=goal.z-f.z,gap=Math.hypot(gx,gz);
      if(gap>(f.alert?1.7:.6)){
-      const speed=f.alert?f.kind.speed:f.kind.walk,nx=f.x+gx/gap*speed*dt,nz=f.z+gz/gap*speed*dt;
-      if(!collides(nx,f.z))f.x=nx;if(!collides(f.x,nz))f.z=nz;
-      play(f,f.alert?"Run":"Walk");f.root.rotation.y=turn(f.root.rotation.y,angle(gx,gz),Math.min(1,dt*8));
+      const speed=f.alert?f.kind.speed:f.kind.walk,heading=angle(gx,gz),wet=riverDist(f.x,f.z);
+      f.side??=Math.random()<.5?-1:1;
+      // Try straight ahead, then bear off to one side, so it rounds trees and keeps out of the river.
+      let moved=null;
+      for(const turnBy of [...(f.avoid>0?[f.avoid]:[]),0,.7,1.4,2.1,-.7,-1.4,-2.1]){
+       const a=heading+turnBy*f.side,nx=f.x+Math.sin(a)*speed*dt,nz=f.z+Math.cos(a)*speed*dt;
+       const water=riverDist(nx,nz);
+       if(collides(nx,nz)||(water<4.6&&water<=wet))continue;
+       moved=a;f.x=nx;f.z=nz;break;
+      }
+      f.avoid=Math.max(0,(f.avoid||0)-dt*1.5);
+      if(moved===null){f.stuck+=dt;play(f,"Idle");}
+      else{
+       const off=Math.atan2(Math.sin(moved-heading),Math.cos(moved-heading));
+       if(Math.abs(off)>.3){f.avoid=Math.abs(off);f.side=Math.sign(off);f.stuck+=dt*.3;}else f.stuck=Math.max(0,f.stuck-dt);
+       play(f,f.alert?"Run":"Walk");f.root.rotation.y=turn(f.root.rotation.y,moved,Math.min(1,dt*9));
+      }
+      if(f.stuck>2.5){f.stuck=0;f.side=-f.side;if(f.alert){f.alert=false;f.returning=true;}}
      }else{
       play(f,"Idle");
       if(f.alert){f.root.rotation.y=turn(f.root.rotation.y,angle(dx,dz),Math.min(1,dt*10));if(f.cool<=0){f.state="swing";f.clock=1.1;f.cool=1.8;f.landed=false;play(f,"Attack",true,1.1);}}
      }
     }
+    // Keep the pack from standing inside one another.
+    for(const o of foes){if(o===f||o.state==="dead")continue;const ax=f.x-o.x,az=f.z-o.z,g=Math.hypot(ax,az);
+     if(g<1.3&&g>.001){const push=(1.3-g)*Math.min(1,dt*5),nx=f.x+ax/g*push,nz=f.z+az/g*push;if(!collides(nx,nz)){f.x=nx;f.z=nz;}}}
     f.root.position.set(f.x,groundAt(f.x,f.z),f.z);f.mixer.update(dt);
     const show=f.alert||f.hp<f.kind.hp;f.back.visible=f.fill.visible=show;
     f.back.position.set(f.x,f.root.position.y+f.kind.height,f.z);f.fill.position.copy(f.back.position);f.fill.scale.x=.86*Math.max(0,f.hp/f.kind.hp);

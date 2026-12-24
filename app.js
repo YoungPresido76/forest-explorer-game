@@ -195,7 +195,7 @@ function updatePlayer(dt){
  cull(player.x,player.z);
  time.value+=dt;
  story.update(player,dt,sky.state.hour);
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z);
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z)||village?.windowAt(player.x,player.z);
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  waylight(dt,player,ui.goal,ui.waylight);

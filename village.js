@@ -5,18 +5,22 @@ import { addBox } from "./world.js";
 export const VILLAGE={x:-45,z:40};
 // rot = quarter turns; the door faces +z when rot is 0.
 export const HOUSES=[
- {name:"THE HOLLOW INN",x:-45,z:26,w:6,d:8,rot:0,wall:"Plaster",chimney:true,items:[["Table_Large",-.6,-.4],["Bench",-.6,.5],["Bench",-.6,-1.3],["Mug",-1,-.4,.81],["Table_Plate",0,-.4,.81],["CandleStick_Triple",-.5,-.3,.81],["Barrel",2.3,-3.2],["Barrel_Apples",1.5,-3.3],["Cabinet",-1.6,-3.6],["Stool",1.9,.8],["Cauldron",2.2,-1.8]]},
- {name:"THE SMITHY",x:-61,z:42,w:4,d:6,rot:1,wall:"UnevenBrick",chimney:true,items:[["Anvil_Log",-.7,-.6],["Workbench",0,-2.4],["WeaponStand",1.2,.2,0,-1.57],["Barrel",-1.4,-2.3],["Bag",1.4,-2.3]]},
- {name:"WEAVER'S COTTAGE",x:-29,z:42,w:4,d:4,rot:3,wall:"Plaster",items:[["Bed_Twin1",-.8,-.5],["Nightstand_Shelf",.4,-1.6],["Chest_Wood",1.2,.3,0,-1.57],["Stool",.9,-.9]]},
- {name:"ELDER'S HOUSE",x:-45,z:57,w:6,d:6,rot:2,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-1.8,-1.6],["Bookcase_2",.8,-2.6],["Table_Large",1.2,.2,0,1.57],["Chair_1",.2,.2,0,1.57],["CandleStick_Triple",1.2,.2,.81],["Chest_Wood",-2.3,1.2,0,1.57]]},
- {name:"WATCHER'S CABIN",x:-13,z:-15,w:4,d:4,rot:0,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-.8,-.5],["Chest_Wood",1,-1.4],["Table_Plate",1.3,.3,.58],["Stool",1.3,.3]]}
+ {name:"THE HOLLOW INN",x:-45,z:26,w:6,d:8,rot:0,wall:"Plaster",chimney:true,items:[["Table_Large",-.6,-.4],["Bench",-.6,.5],["Bench",-.6,-1.3],["Mug",-1,-.4,.81],["Table_Plate",0,-.4,.81],["CandleStick_Triple",-.5,-.3,.81],["Barrel",2.3,-3.2],["Barrel_Apples",1.5,-3.3],["Cabinet",-1.6,-3.6],["Stool",1.9,.8],["Cauldron",2.2,-1.8]],candles:[["CandleStick_Triple",2.3,-3.2,"Barrel"]],lanterns:[[-1,-4],[1,-4]]},
+ {name:"THE SMITHY",x:-61,z:42,w:4,d:6,rot:1,wall:"UnevenBrick",chimney:true,items:[["Anvil_Log",-.7,-.6],["Workbench",0,-2.4],["WeaponStand",1.2,.2,0,-1.57],["Barrel",-1.4,-2.3],["Bag",1.4,-2.3],["Stool",-.2,.8]],candles:[["CandleStick_Triple",.3,-2.4,"Workbench"]],lanterns:[[0,-3]]},
+ {name:"WEAVER'S COTTAGE",x:-29,z:42,w:4,d:4,rot:3,wall:"Plaster",items:[["Bed_Twin1",-.8,-.5],["Nightstand_Shelf",.4,-1.6],["Chest_Wood",1.2,.3,0,-1.57],["Stool",.9,-.9]],candles:[["CandleStick_Triple",.4,-1.6,"Nightstand_Shelf"]],lanterns:[[1,-2]]},
+ {name:"ELDER'S HOUSE",x:-45,z:57,w:6,d:6,rot:2,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-1.8,-1.6],["Bookcase_2",.8,-2.6],["Table_Large",1.2,.2,0,1.57],["Chair_1",.2,.2,0,1.57],["CandleStick_Triple",1.2,.2,.81],["Chest_Wood",-2.3,1.2,0,1.57]],lanterns:[[-1,-3],[2,-3]]},
+ {name:"WATCHER'S CABIN",x:-13,z:-15,w:4,d:4,rot:0,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-.8,-.5],["Chest_Wood",1,-1.4],["Table_Plate",1.3,.3,.58],["Stool",1.3,.3]],candles:[["CandleStick_Triple",1,-1.4,"Chest_Wood"]],lanterns:[[0,-2]]}
 ];
 const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCrate_Apple",-50,42.6,0],["Prop_Wagon",-38,35,.6],["Barrel",-49,35,0],["Barrel",-49.8,35.6,0],["Prop_Crate",-41,34.6,.3],["Bench",-42.6,45.5,1.57],["Cauldron",-47.6,39,0],
  ...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-62+i*2,54,0]),...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-38+i*2,54,0])];
-const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Bed|Table_Large|Bookcase|Cabinet|Chest|Anvil|Workbench|WeaponStand|Prop_WoodenFence|Nightstand)/;
+const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Stool|Chair|Bed|Table_Large|Bookcase|Cabinet|Chest|Anvil|Workbench|WeaponStand|Prop_WoodenFence|Nightstand)/;
 
 // Where the lantern hangs over each front door.
 export const LANTERNS=HOUSES.map(h=>{const a=h.rot*Math.PI/2,W=h.w/2,u=-W+1+Math.floor(W/2)*2,out=h.d/2+.55;return {x:h.x+u*Math.cos(a)+out*Math.sin(a),z:h.z-u*Math.sin(a)+out*Math.cos(a),y:2.75};});
+// Where people can sit: filled in once the furniture is placed. y is the top of the seat, face the way the sitter looks.
+export const SEATS={};
+const HALF=Math.PI/2;
+const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],bench:["Bench",-42.6,45.5,-HALF]};
 // The warm panes behind every window; the sky fades them in at night.
 export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
 
@@ -61,15 +65,79 @@ export function buildVillage(scene,models,heightAt){
  }
  for(const [id,x,z,ry] of OUTSIDE){const m=M(x,heightAt(x,z),z,ry);put(places,id,m);if(SOLID.test(id))solid(id,m,.1);}
  instance(scene,models,places,false);
+ // Find each seat's height by looking straight down on the piece of furniture.
+ const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
+ for(const [key,[id,x,z,face]] of Object.entries(SEAT_SPOTS)){
+  let nearest=null,best=1e9;const at=new THREE.Vector3();
+  for(const m of places[id]||[]){at.setFromMatrixPosition(m);const d=Math.hypot(at.x-x,at.z-z);if(d<best){best=d;nearest=m;}}
+  if(!nearest)continue;at.setFromMatrixPosition(nearest);
+  const probe=models[id].clone(true);probe.applyMatrix4(nearest);probe.updateMatrixWorld(true);
+  const centre=new THREE.Box3().setFromObject(probe).getCenter(new THREE.Vector3());
+  // A long bench is shared along its length, so keep the chosen spot.
+  const sx=id==="Bench"?x:centre.x,sz=id==="Bench"?z:centre.z;
+  ray.set(new THREE.Vector3(sx,at.y+3,sz),down);const hit=ray.intersectObject(probe,true)[0];
+  SEATS[key]={x:sx,z:sz,y:hit?hit.point.y:at.y+.5,face};
+ }
+ // Candles and wall lanterns indoors, each with its flame.
+ const flameMap=glowMap(),flames=[];
+ const flame=(x,y,z,size)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:flameMap,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));s.position.set(x,y,z);s.scale.setScalar(size);s.userData.size=size;scene.add(s);flames.push(s);};
+ const extra={};
+ for(const [i,h] of HOUSES.entries()){
+  const base=M(h.x,.02,h.z,h.rot*Math.PI/2),D=h.d/2,list=[];
+  for(const [id,x,z,on] of h.candles||[]){const y=.07+bounds(on).max.y,m=base.clone().multiply(M(x,y,z));put(extra,id,m);const b=bounds(id).applyMatrix4(m),c=b.getCenter(new THREE.Vector3());flame(c.x,b.max.y,c.z,.45);list.push(c.setY(b.max.y+.15));}
+  for(const [id,x,z,y=0] of h.items)if(id.startsWith("CandleStick")){const b=bounds(id).applyMatrix4(base.clone().multiply(M(x,.07+y,z))),c=b.getCenter(new THREE.Vector3());flame(c.x,b.max.y,c.z,.45);list.push(c.setY(b.max.y+.15));}
+  for(const [x] of h.lanterns||[]){const m=base.clone().multiply(M(x,2.15,-D+.12)).multiply(new THREE.Matrix4().makeScale(.7,.7,.7));put(extra,"Lantern_Wall",m);const c=bounds("Lantern_Wall").applyMatrix4(m).getCenter(new THREE.Vector3());flame(c.x,c.y,c.z,.6);}
+  houses[i].candle=list[0]||new THREE.Vector3(h.x,1.6,h.z);
+ }
+ instance(scene,models,extra,false);
+ const lamps=[0,1].map(()=>{const l=new THREE.PointLight(0xffbd78,0,11,1.2);scene.add(l);return l;});
  // One arched pane per window.
  const arch=new THREE.Shape();arch.moveTo(-.52,1.08);arch.lineTo(.52,1.08);arch.lineTo(.52,2.08);arch.absarc(0,2.08,.52,0,Math.PI,false);arch.lineTo(-.52,1.08);
  const glow=new THREE.InstancedMesh(new THREE.ShapeGeometry(arch,8),windowGlow,panes.length),shift=new THREE.Matrix4().makeTranslation(0,0,.02);
  panes.forEach((m,i)=>glow.setMatrixAt(i,m.clone().multiply(shift)));glow.computeBoundingSphere();scene.add(glow);
+ // Each window is a pair of glazed shutters that swing inward.
+ const glass=new THREE.MeshBasicMaterial({map:hazeMap(),transparent:true,depthWrite:false,side:THREE.DoubleSide});
+ const wood=new THREE.MeshLambertMaterial({color:0x4a3222});
+ const half=new THREE.Shape();half.moveTo(0,1.08);half.lineTo(.53,1.08);half.lineTo(.53,2.61);half.absarc(.53,2.08,.53,HALF,Math.PI,false);half.lineTo(0,1.08);
+ const leftGlass=new THREE.ShapeGeometry(half,8),rightGlass=leftGlass.clone().scale(-1,1,1);
+ const bar=(w,h,x,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,.04),wood);m.position.set(x,y,0);return m;};
+ const windows=panes.map(m=>{
+  const frame=new THREE.Group();frame.applyMatrix4(m);scene.add(frame);
+  const leaves=[-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.x=side*.53;
+   const pane=new THREE.Mesh(side<0?leftGlass:rightGlass,glass),mid=-side*.265;
+   pane.position.z=.004;pivot.add(pane,bar(.045,1.5,-side*.5,1.83),bar(.53,.05,mid,1.11),bar(.53,.04,mid,1.75));
+   frame.add(pivot);return {pivot,side};});
+  const c=new THREE.Vector3(0,1.8,0).applyMatrix4(m);
+  return {leaves,x:c.x,y:c.y,z:c.z,open:false,swing:0};
+ });
+ let dark=0;
 
  return {
   houses,chests,
+  // Indoors and beside a window: offer to open or close it.
+  windowAt(x,z){
+   const house=this.insideHouse(x,z);if(!house)return null;
+   let w=null,best=2.3;for(const o of windows){const d=Math.hypot(x-o.x,z-o.z);if(d<best){best=d;w=o;}}
+   if(!w||(dark>.5&&!w.open))return null;
+   return {kind:"open",label:w.open?"Close":"Open",name:"Window",x:w.x,y:w.y+.8,z:w.z,run:()=>{w.open=!w.open;}};
+  },
   insideHouse:(x,z)=>houses.find(h=>x>h.box.min.x&&x<h.box.max.x&&z>h.box.min.z&&z<h.box.max.z),
   update(x,z,dt,inside,firstPerson,walkers=[]){
+   dark=windowGlow.opacity/.82;
+   // Milky and bright in the sun; clear once it has set.
+   glass.opacity=.92-.8*dark;glass.color.setRGB(1-.55*dark,1-.45*dark,1-.25*dark);
+   for(const w of windows){
+    // Shutters are drawn closed for the night.
+    if(dark>.5&&w.open&&!w.night){w.open=false;}
+    w.night=dark>.5;w.swing+=((w.open?1:0)-w.swing)*Math.min(1,dt*5);
+    for(const l of w.leaves)l.pivot.rotation.y=-l.side*w.swing*1.75;
+   }
+   // Light the room you are in, or the nearest one.
+   let near=inside;if(!near){let best=12;for(const h of houses){const d=Math.hypot(x-h.x,z-h.z);if(d<best){best=d;near=h;}}}
+   const t=performance.now()/1000;
+   flames.forEach((s,i)=>s.scale.setScalar(s.userData.size*(.9+.1*Math.sin(t*9+i*2))));
+   if(near){lamps[0].position.set(near.x,2.35,near.z);lamps[1].position.copy(near.candle);}
+   lamps[0].intensity=near?4.5+4*dark:0;lamps[1].intensity=near?2.5+2.5*dark+.3*Math.sin(t*11):0;
    for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2||walkers.some(w=>w.route?.length&&Math.hypot(w.x-d.x,w.z-d.z)<2.4)?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
    // Lift the roof out of view so the third-person camera can see indoors.
    for(const h of houses)h.roof.visible=firstPerson||h!==inside;
@@ -80,10 +148,20 @@ export function buildVillage(scene,models,heightAt){
 function instance(parent,models,list,doubleSide){
  for(const [id,matrices] of Object.entries(list)){
   const root=models[id];root.updateMatrixWorld(true);
-  root.traverse(o=>{if(!o.isMesh)return;const mat=o.material.clone();if(doubleSide)mat.side=THREE.DoubleSide;
+  root.traverse(o=>{if(!o.isMesh||o.userData.glass)return;const mat=o.material.clone();if(doubleSide)mat.side=THREE.DoubleSide;
    const mesh=new THREE.InstancedMesh(o.geometry,mat,matrices.length);
    matrices.forEach((m,i)=>mesh.setMatrixAt(i,m.clone().multiply(o.matrixWorld)));mesh.computeBoundingSphere();parent.add(mesh);});
  }
 }
 // Cheaper materials for phones.
-export function simplify(root){root.traverse(o=>{if(o.isMesh){const m=o.material;o.material=new THREE.MeshLambertMaterial({map:m.map,color:m.color,vertexColors:m.vertexColors,alphaTest:m.alphaTest,side:m.side});}});return root;}
+export function simplify(root){root.traverse(o=>{if(o.isMesh){const m=o.material;if(m.name==="MI_WindowGlass")o.userData.glass=true;
+ o.material=new THREE.MeshLambertMaterial({map:m.map,color:m.color,vertexColors:m.vertexColors,alphaTest:m.alphaTest,side:m.side});}});return root;}
+
+function canvas(n,draw){const c=document.createElement("canvas");c.width=c.height=n;draw(c.getContext("2d"),n);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+function glowMap(){return canvas(64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,"rgba(255,244,200,1)");r.addColorStop(.2,"rgba(255,180,80,.8)");r.addColorStop(1,"rgba(255,130,40,0)");g.fillStyle=r;g.fillRect(0,0,64,64);});}
+// Old glass: a soft, uneven haze with a streak of glare.
+function hazeMap(){const t=canvas(128,g=>{g.fillStyle="rgba(214,232,240,.55)";g.fillRect(0,0,128,128);
+ for(let i=0;i<60;i++){const x=(i*47)%128,y=(i*83)%128,r=g.createRadialGradient(x,y,0,x,y,18);r.addColorStop(0,"rgba(255,255,255,.2)");r.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=r;g.fillRect(x-18,y-18,36,36);}
+ g.strokeStyle="rgba(255,255,255,.4)";g.lineWidth=14;g.beginPath();g.moveTo(0,110);g.lineTo(110,0);g.stroke();});
+ // Shape geometry uses metres as texture coordinates.
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}
