@@ -19,7 +19,7 @@ const PEOPLE=[
   return {lines:["The stones hold, for now. Rest while you can."]};}},
  {model:"Barbarian",name:"Borin the Smith",x:-56.5,z:44,show:[],talk:()=>{
   if(save.bounty===0)return {lines:["Forge has been cold since the iron stopped coming.","The dead walk in Ashen Marsh, east over the bridge. Put five of them down and I'll make it worth your while."],done:()=>{save.bounty=1;save.kills=0;}};
-  if(save.bounty===1&&save.kills<5)return {lines:[`${save.kills} of five. Keep your feet moving when they raise those blades.`]};
+  if(save.bounty===1&&save.kills<5)return {lines:[`${save.kills} of five. Keep your feet moving when they reach for you.`]};
   if(save.bounty===1)return {lines:["Five! Here's your coin, and a whetstone. Your blows will bite harder now."],done:()=>{save.bounty=2;save.gold+=80;save.items.push("Borin's Whetstone");}};
   return {lines:["Keep that edge sharp."]};}},
  {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>({lines:["Welcome to the Hollow Inn. No ale, I'm afraid, but the roof is sound.","They say something was left beside each of the old stones."]})},
@@ -55,13 +55,13 @@ export function createStory(scene,{toast,reveal,converse,changed}){
    else if(save.stage===1){const left=STONES.filter(s=>!save.seen.includes(s.id)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
     list.push({id:"stones",title:`The ${left[0].name} stone`,detail:`${save.seen.length} of 4 ward stones found`,x:left[0].x,z:left[0].z});}
    else if(save.stage===2)list.push({id:"stones",title:"Return to Elder Maren",detail:"All four stones still stand.",...at("Elder Maren")});
-   if(save.bounty===1)list.push(save.kills<5?{id:"bounty",title:"Thin the marsh dead",detail:`${save.kills} of 5 skeletons`,x:84,z:-20}:{id:"bounty",title:"Return to Borin",detail:"Five skeletons are down.",...at("Borin the Smith")});
+   if(save.bounty===1)list.push(save.kills<5?{id:"bounty",title:"Thin the marsh dead",detail:`${save.kills} of 5 walking dead`,x:84,z:-20}:{id:"bounty",title:"Return to Borin",detail:"Five of the dead are down.",...at("Borin the Smith")});
    else if(save.bounty===0&&save.stage>0)list.push({id:"bounty",title:"Borin has work",detail:"The smith waits by his forge.",...at("Borin the Smith")});
    return list;
   },
   finished:()=>[save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
   addChest,
-  kill(gold){save.gold+=gold;save.kills++;const drop=Math.random()<.3;if(drop)save.items.push("Healing Draught");commit();toast(drop?`${gold} gold and a Healing Draught`:`${gold} gold`);},
+  kill(gold,dead){save.gold+=gold;if(dead)save.kills++;const drop=Math.random()<.3;if(drop)save.items.push("Healing Draught");commit();toast(drop?`${gold} gold and a Healing Draught`:`${gold} gold`);},
   use(item){const i=save.items.indexOf(item);if(i<0)return false;save.items.splice(i,1);commit();return true;},
   fall(){save.gold=Math.floor(save.gold*.9);commit();},
   damageBonus:()=>save.items.includes("Borin's Whetstone")?1.25:1,

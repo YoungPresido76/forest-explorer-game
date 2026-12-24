@@ -23,3 +23,6 @@ Clear spells, wind, mist and rain with lightning change over time; Settings can 
 
 ## Grown heroes
 Warden, Seer and Stalker (Quaternius base characters, modular outfits and animations) are the playable heroes.
+
+## Foes
+Walking dead in Ashen Marsh, orc raiders and brutes in the Twisted Grove, wolves in the pine woods and meadows.

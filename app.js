@@ -42,7 +42,7 @@ $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.to
 let village=null,action=null;
 const waylight=createWaylight(scene);
 const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh()});
-const combat=createCombat(scene,{toast,reward:g=>story.kill(g),damageBonus:()=>story.damageBonus(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
+const combat=createCombat(scene,{toast,reward:(g,dead)=>story.kill(g,dead),damageBonus:()=>story.damageBonus(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
 function attack(){
  if(story.talking||!hero)return;
  const dir=combat.attack(hero.def.kind||hero.def.id,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
@@ -217,7 +217,7 @@ async function loadForest(){try{manifest=await getManifest();// The grown heroes
  const villagers=Object.fromEntries((manifest.villagers||[]).map(v=>[v.id,v]));
  await story.addPeople(async id=>{const gltf=await loader.loadAsync(ASSET_BASE_URL+villagers[id].path);gltf.scene.userData.scale=villagers[id].scale;return gltf;});
  const foePaths=Object.fromEntries((manifest.enemies||[]).map(v=>["enemy:"+v.id,v.path]));
- await combat.load(p=>loader.loadAsync(ASSET_BASE_URL+(foePaths[p]||p)),Object.fromEntries((manifest.weapons||[]).map(w=>[w.id,w.path])));
+ await combat.load(p=>loader.loadAsync(ASSET_BASE_URL+foePaths[p]));
  }catch(e){console.error(e);toast(e.message||"The world could not load. Check your connection and reopen the game.");}
  document.body.classList.remove("loading");}
 const ui=createUI({story,combat,poi,onUse:drink,onView:toggleView,
