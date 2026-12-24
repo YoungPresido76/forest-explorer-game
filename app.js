@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_BASE_URL, MAP_MANIFEST_URL, CACHE_NAME } from "./config.js";
-import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, skyAt, buildTerrain, plant, cull } from "./world.js";
+import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, buildTerrain, plant, cull } from "./world.js";
 import { VILLAGE, buildVillage, simplify } from "./village.js";
-import { time, createGrass, createRivers, createBridges, createAir, createSound, groundAt } from "./nature.js";
+import { time, createGrass, createRivers, createBridges, createAir, createSound, createFlags, riverLight, groundAt } from "./nature.js";
 import { createStory, STONE_CHESTS } from "./story.js";
 import { createCombat, HEROES as STATS } from "./combat.js";
 import { createUI } from "./ui.js";
 import { createWaylight } from "./waylight.js";
+import { createSky } from "./sky.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 const THREE_CDN="https://cdn.jsdelivr.net/npm/three@0.170.0/";
@@ -27,10 +28,10 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.
 renderer.shadowMap.enabled=false;
 container.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xe4f2e4,0x536044,2.0));
+const hemi=new THREE.HemisphereLight(0xe4f2e4,0x536044,2.0);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffedcf,1.7);sun.position.set(-35,55,25);scene.add(sun);
 
-buildTerrain(scene);createRivers(scene);createBridges(scene);
+buildTerrain(scene);createRivers(scene);createBridges(scene);createFlags(scene);
 const grass=createGrass(scene),air=createAir(scene),sound=createSound();
 $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.toggle()?"On":"Off";});
 
@@ -84,6 +85,10 @@ function explore(){if(story.talking)return;if(action)return action.run();const n
 const player=new THREE.Vector3(0,0,13);
 let lift=0,velY=0,facing=Math.PI,camDist=5.6;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
+const sky=createSky(scene,{hemi,sun,preset:store.get("forest-time")||"flow"});
+const TIMES={flow:"Flowing",dawn:"Dawn",day:"Day",dusk:"Dusk",night:"Night"};
+$("#timeBtn").textContent=TIMES[sky.mode];
+$("#timeBtn").addEventListener("click",()=>{const keys=Object.keys(TIMES),next=keys[(keys.indexOf(sky.mode)+1)%keys.length];sky.mode=next;store.set("forest-time",next);$("#timeBtn").textContent=TIMES[next];sky.update(0,camera,player);renderer.render(scene,camera);});
 let firstPerson=store.get("forest-view")==="first";
 const avatar=new THREE.Group();scene.add(avatar);
 const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
@@ -172,7 +177,7 @@ function updatePlayer(dt){
   camera.position.lerp(eye,Math.min(1,dt*5));camera.lookAt(who.x,y+1,who.z);avatar.visible=false;
  }
  $(".center-reticle").style.display=firstPerson&&!who?"block":"none";
- skyAt(player.x,player.z,scene.background);scene.fog.color.copy(scene.background);
+ sky.update(dt,camera,player);riverLight.value=sky.state.daylight;
  cull(player.x,player.z);
  time.value+=dt;
  story.update(player,dt);
@@ -180,7 +185,7 @@ function updatePlayer(dt){
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  waylight(dt,player,ui.goal,ui.waylight);
- grass(player,dt);air(player);sound.update(player);
+ grass(player,dt);air(player,sky.state.night);sound.update(player);
 }
 
 async function getManifest(){const r=await fetch(MAP_MANIFEST_URL,{cache:"no-store"});if(!r.ok)throw new Error("Could not load asset manifest. Check config.js and the asset repository.");return r.json();}

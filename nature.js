@@ -90,6 +90,7 @@ export function createGrass(scene){
  };
 }
 
+export const riverLight={value:1};
 export function createRivers(scene){
  const material=new THREE.ShaderMaterial({fog:true,side:THREE.DoubleSide,uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{}]),
   vertexShader:`varying vec2 vUv;
@@ -97,7 +98,7 @@ export function createRivers(scene){
   void main(){vUv=uv;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
   #include <fog_vertex>
   }`,
-  fragmentShader:`uniform float windTime;varying vec2 vUv;
+  fragmentShader:`uniform float windTime,light;varying vec2 vUv;
   #include <fog_pars_fragment>
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -108,12 +109,12 @@ export function createRivers(scene){
    col+=vec3(.35,.5,.55)*smoothstep(.68,.9,b*.6+a*.4);
    float foam=smoothstep(.62,.8,edge+(b-.5)*.22);
    col=mix(col,vec3(.62,.74,.72),foam*.75);
-   gl_FragColor=vec4(col,1.);
+   gl_FragColor=vec4(col*light,1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
    #include <fog_fragment>
   }`});
- material.uniforms.windTime=time;
+ material.uniforms.windTime=time;material.uniforms.light=riverLight;
  RIVERS.forEach((river,r)=>{
   const curve=new THREE.CatmullRomCurve3(river.map(([x,z])=>new THREE.Vector3(x,0,z))),pts=curve.getSpacedPoints(300),length=curve.getLength(),p=[],uv=[],idx=[];
   pts.forEach((s,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(300,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz),y=WATER-r*.012,v=i/300*length;
@@ -144,23 +145,45 @@ export function groundAt(x,z){
  return heightAt(x,z);
 }
 
+// Flagstones: every door in the village is joined to the road.
+export function createFlags(scene){
+ let r=91;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+ // [from, to, width in stones]
+ const runs=[[[-45,30],[-45,53.9],2],[[-57.8,42],[-31.4,42],2],[[-58.2,41],[-55,41.7],2],[[-55,41.7],[-52,42],2],[[-31,43],[-34,42.3],2],
+  [[-12,-12.8],[-11.6,-10],2],[[-11.6,-10],[-8,-8],2],[[-8,-8],[-3.5,-6],2],[[-3.5,-6],[-.2,-4],2]];
+ const spots=[];
+ for(const [[ax,az],[bx,bz],wide] of runs){
+  const len=Math.hypot(bx-ax,bz-az),ux=(bx-ax)/len,uz=(bz-az)/len;
+  for(let d=.3;d<len;d+=.62)for(let k=0;k<wide;k++){const side=(k-(wide-1)/2)*.66+(rnd()-.5)*.14,along=d+(k%2)*.3+(rnd()-.5)*.1;
+   spots.push([ax+ux*along-uz*side,az+uz*along+ux*side,rnd()]);}
+ }
+ const geometry=new THREE.CylinderGeometry(.31,.34,.08,7),mesh=new THREE.InstancedMesh(geometry,new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),spots.length);
+ const m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),c=new THREE.Color();
+ spots.forEach(([x,z,k],i)=>{q.setFromAxisAngle(up,rnd()*6.28);
+  m.compose(new THREE.Vector3(x,heightAt(x,z)+.015+rnd()*.02,z),q,new THREE.Vector3(.8+rnd()*.3,1,.75+rnd()*.3));
+  mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(0x958d7e).multiplyScalar(.82+k*.34));});
+ scene.add(mesh);
+}
+
 // Pollen, snow and fireflies, chosen by zone.
 const AIR={hollow:[0xfff2b0,.05,.13],pines:[0xffffff,.9,.14],twisted:[0xc59bff,-.2,.18],marsh:[0xbfff70,-.1,.2],meadow:[0xffd9e8,.25,.2]};
 export function createAir(scene){
- const N=260,p=new Float32Array(N*3);for(let i=0;i<N*3;i++)p[i]=Math.random();
+ const N=90,p=new Float32Array(N*3);for(let i=0;i<N*3;i++)p[i]=Math.random();
  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(p,3));
- const u={windTime:time,player:{value:new THREE.Vector3()},color:{value:new THREE.Color()},fall:{value:0},size:{value:.1}};
+ const u={windTime:time,player:{value:new THREE.Vector3()},color:{value:new THREE.Color()},fall:{value:0},size:{value:.1},fade:{value:0}};
  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:u,
   vertexShader:`uniform float windTime,fall,size;uniform vec3 player;
   void main(){vec3 q=position*vec3(34.,7.,34.);
    q.x+=windTime*.7+sin(windTime*.8+position.z*40.);q.z+=cos(windTime*.6+position.x*40.);q.y-=windTime*fall;
    q.xz=mod(q.xz-player.xz+17.,34.)+player.xz-17.;q.y=mod(q.y,7.)+player.y+.2;
    vec4 mv=viewMatrix*vec4(q,1.);gl_Position=projectionMatrix*mv;gl_PointSize=min(9.,size*420./-mv.z);}`,
-  fragmentShader:`uniform vec3 color;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(color,.8*(1.-d*1.6));
+  fragmentShader:`uniform vec3 color;uniform float fade;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(color,fade*(1.-d*1.6));
    #include <colorspace_fragment>
   }`});
  const points=new THREE.Points(g,m);points.frustumCulled=false;scene.add(points);
- return (position)=>{const [c,fall,size]=AIR[zoneAt(position.x,position.z).id];u.player.value.copy(position);u.color.value.set(c);u.fall.value=fall;u.size.value=size;};
+ return (position,night)=>{const id=zoneAt(position.x,position.z).id,[c,fall,size]=AIR[id];u.player.value.copy(position);u.color.value.set(c);u.fall.value=fall;u.size.value=size*.6;
+  // A few motes by day; fireflies come out after dark.
+  u.fade.value=id==="pines"?.6*(1-night*.5):.12+.6*night;};
 }
 
 // Wind and water made in the browser, so there are no sound files to download.

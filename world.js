@@ -35,7 +35,13 @@ export const PATHS=[
  [[0,30],[1,12],[-2,0],[1,-10],[-6,-35],[-2,-65],[-14,-90],[-20,-118]],
  [[-2,0],[-25,6],[-50,-2],[-75,12],[-108,8]],
  [[1,-10],[14,-18],[32,-14],[60,-26],[100,-22]],
- [[0,30],[-6,55],[4,80],[0,112]]
+ [[0,30],[-6,55],[4,80],[0,112]],
+ // from each door to the road
+ [[-45,30],[-45,34]],
+ [[-45,54],[-45,50]],
+ [[-58,41],[-55,41.7],[-52,42]],
+ [[-31,43],[-34,42.3],[-37,42]],
+ [[-12,-13],[-11.6,-10],[-8,-8],[-3.5,-6],[-.2,-4]]
 ];
 function distTo(line,x,z){let best=1e9;for(let i=1;i<line.length;i++){const [ax,az]=line[i-1],[bx,bz]=line[i],dx=bx-ax,dz=bz-az,t=Math.min(1,Math.max(0,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));best=Math.min(best,Math.hypot(x-ax-dx*t,z-az-dz*t));}return best;}
 export const pathDist=(x,z)=>Math.min(...PATHS.map(p=>distTo(p,x,z)));
