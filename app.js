@@ -12,6 +12,7 @@ import { createSky } from "./sky.js";
 import { createWeather } from "./weather.js";
 import { HOUSES } from "./village.js";
 import { createFirstPerson } from "./firstperson.js";
+import { createShop } from "./shop.js";
 import { createLandscape } from "./landscape.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
@@ -42,8 +43,10 @@ $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.to
 
 let village=null,action=null;
 const waylight=createWaylight(scene);
-const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh()});
-const combat=createCombat(scene,{toast,reward:(g,dead)=>story.kill(g,dead),damageBonus:()=>story.damageBonus(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
+const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh(),
+ trade:(who,done)=>shop.open(who,done),context:()=>({hour:sky.state.hour,wet:weather.state.rain>.3,hurt:combat.health<.5})});
+const shop=createShop({story,toast,consume:(use,item)=>{hands.drink();combat.heal(use==="eat"?.35:.1);toast(use==="eat"?`You eat the ${item.toLowerCase()}.`:"You drink the ale. Warmth spreads through you.");}});
+const combat=createCombat(scene,{toast,reward:(g,dead,loot)=>story.kill(g,dead,loot),damageBonus:()=>story.damageBonus(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
 function attack(){
  if(story.talking||!hero)return;
  const dir=combat.attack(hero.def.kind||hero.def.id,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
@@ -139,6 +142,13 @@ function animateHero(name,dt){
  hero.mixer.update(dt);
 }
 
+// Caught inside after dark: a warning first, then you are shown the door.
+let overstay=0;
+function curfew(house,locked,dt){
+ if(!house||!locked.includes(house.name)||story.talking){overstay=0;return;}
+ if(!overstay)toast("It's late. You're asked to leave.",true);
+ if((overstay+=dt)>12){const d=village.doorOf(house.name);player.set(d.x+(d.x-house.x)*.35,0,d.z+(d.z-house.z)*.35);overstay=0;toast("You are shown to the door.");}
+}
 function updatePlayer(dt){
  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
  const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
@@ -150,8 +160,8 @@ function updatePlayer(dt){
   const step=move.clone().normalize().multiplyScalar(dt*(walking?2.8:6.2));
   const nx=THREE.MathUtils.clamp(player.x+step.x,-LIMIT,LIMIT),nz=THREE.MathUtils.clamp(player.z+step.z,-LIMIT,LIMIT);
   // Axis-separated collision lets the player slide along object edges.
-  if(!collides(nx,player.z))player.x=nx;
-  if(!collides(player.x,nz))player.z=nz;
+  if(!collides(nx,player.z)&&!village?.barred(nx,player.z,player.x,player.z))player.x=nx;
+  if(!collides(player.x,nz)&&!village?.barred(player.x,nz,player.x,player.z))player.z=nz;
  }
  velY-=20*dt;lift=Math.max(0,lift+velY*dt);if(lift===0)velY=0;
  player.y=groundAt(player.x,player.z)+lift;
@@ -202,8 +212,9 @@ function updatePlayer(dt){
  weather.update(dt,player,sky.state);sky.update(dt,camera,player,weather.state);horizon(camera,sky.state.haze,sky.state.night);riverLight.value=sky.state.daylight;
  cull(player.x,player.z);
  time.value+=dt;
- story.update(player,dt,sky.state.hour);
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z)||village?.windowAt(player.x,player.z);
+ const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
+ story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z)||village?.windowAt(player.x,player.z)||story.knock(village?.knockAt(player.x,player.z))||null;
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  waylight(dt,player,ui.goal,ui.waylight);

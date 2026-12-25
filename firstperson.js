@@ -11,9 +11,24 @@ const SWINGS={
 };
 const smooth=t=>t*t*(3-2*t);
 
+const delta0=new THREE.Quaternion(),none=new THREE.Quaternion(),ja=V(0,0,0),jb=V(0,0,0),jc=V(0,0,0),jq=new THREE.Quaternion(),jr=new THREE.Quaternion();
+// Turn a bone by a rotation given in world space.
+export function twist(bone,delta){
+ bone.getWorldQuaternion(jq);bone.parent.getWorldQuaternion(jr);
+ bone.quaternion.copy(jr.invert().multiply(delta).multiply(jq));bone.updateMatrixWorld(true);
+}
+// Bend an arm until the hand reaches the target.
+export function reach([upper,lower,hand],target,weight){
+ if(!hand||weight<=0)return;
+ for(let i=0;i<10;i++)for(const joint of[lower,upper]){
+  joint.getWorldPosition(ja);hand.getWorldPosition(jb).sub(ja).normalize();jc.copy(target).sub(ja).normalize();
+  delta0.setFromUnitVectors(jb,jc);if(weight<1)delta0.slerp(none,1-weight*.6);twist(joint,delta0);
+ }
+}
+
 export function createFirstPerson(){
  let rigged=null,rig=null,sip=0,grab=0,swingClock=0,wasSwinging=false,bob=0;
- const saved=[],a=V(),b=V(),c=V(),q=new THREE.Quaternion(),r=new THREE.Quaternion();
+ const saved=[],a=V(0,0,0),b=V(0,0,0),q=new THREE.Quaternion(),delta=new THREE.Quaternion();
  const bottle=new THREE.Group();
  {const glass=new THREE.MeshLambertMaterial({color:0xc8362f,emissive:0x40100c}),cork=new THREE.MeshLambertMaterial({color:0x8a6a42});
   const belly=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),glass),neck=new THREE.Mesh(new THREE.CylinderGeometry(.018,.022,.07,8),glass),stop=new THREE.Mesh(new THREE.CylinderGeometry(.022,.02,.03,8),cork);
@@ -31,20 +46,6 @@ export function createFirstPerson(){
    rig.weapon.traverse(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();box.union(o.geometry.boundingBox.clone().applyMatrix4(inverse.clone().multiply(o.matrixWorld)));});
    const size=box.getSize(V()),axis=size.x>size.y&&size.x>size.z?"x":size.y>size.z?"y":"z";
    rig.tip=V();rig.tip[axis]=Math.abs(box.max[axis])>Math.abs(box.min[axis])?1:-1;rig.size=rig.weapon.scale.clone();
-  }
- }
- // Turn a bone by a rotation given in world space.
- function twist(bone,delta){
-  bone.getWorldQuaternion(q);bone.parent.getWorldQuaternion(r);
-  bone.quaternion.copy(r.invert().multiply(delta).multiply(q));bone.updateMatrixWorld(true);
- }
- const delta=new THREE.Quaternion(),none=new THREE.Quaternion();
- // Bend an arm until the hand reaches the target.
- function reach([upper,lower,hand],target,weight){
-  if(!hand||weight<=0)return;
-  for(let i=0;i<10;i++)for(const joint of[lower,upper]){
-   joint.getWorldPosition(a);hand.getWorldPosition(b).sub(a).normalize();c.copy(target).sub(a).normalize();
-   delta.setFromUnitVectors(b,c);if(weight<1)delta.slerp(none,1-weight*.6);twist(joint,delta);
   }
  }
  function keep(bones){for(const o of bones)if(o)saved.push([o,o.quaternion.clone()]);}

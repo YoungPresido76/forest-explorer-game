@@ -18,12 +18,13 @@ const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Stool|Chair|Bed
 // Where the lantern hangs over each front door.
 export const LANTERNS=HOUSES.map(h=>{const a=h.rot*Math.PI/2,W=h.w/2,u=-W+1+Math.floor(W/2)*2,out=h.d/2+.55;return {x:h.x+u*Math.cos(a)+out*Math.sin(a),z:h.z-u*Math.sin(a)+out*Math.cos(a),y:2.75};});
 // Where people can sit: filled in once the furniture is placed. y is the top of the seat, face the way the sitter looks.
-export const SEATS={};
+export const SEATS={},BEDS={};
 const HALF=Math.PI/2;
-const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],bench:["Bench",-42.6,45.5,-HALF]};
+const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-46.4,24.7,0],innTam:["Bench",-44.8,24.7,0],bench:["Bench",-42.6,45.5,-HALF]};
 // The warm panes behind every window; the sky fades them in at night.
 export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
 
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
 export function buildVillage(scene,models,heightAt){
  const panes=[];
  const places={},doors=[],houses=[],chests=[];
@@ -46,7 +47,7 @@ export function buildVillage(scene,models,heightAt){
     if(models.Lantern_Wall)put(places,"Lantern_Wall",base.clone().multiply(M(x,2.3,z+.05,0)).multiply(new THREE.Matrix4().makeScale(.7,.7,.7)));
     const pivot=new THREE.Group();pivot.applyMatrix4(base.clone().multiply(M(x,0,z,ry)).multiply(M(-.53,0,-.08)));
     const leaf=models.Door_1_Round.clone(true);pivot.add(leaf);scene.add(pivot);
-    const centre=new THREE.Vector3(x,0,z).applyMatrix4(base);doors.push({leaf,x:centre.x,z:centre.z,open:0});
+    const centre=new THREE.Vector3(x,0,z).applyMatrix4(base);doors.push({leaf,x:centre.x,z:centre.z,open:0,name:h.name});
     block(u-1,D-.3,u-.7,D);block(u+.7,D-.3,u+1,D);
    }else{const a=Math.abs(Math.cos(ry))>.5;if(a)block(x-1,Math.min(z,z-Math.cos(ry)*.3),x+1,Math.max(z,z-Math.cos(ry)*.3));else block(Math.min(x,x-Math.sin(ry)*.3),z-1,Math.max(x,x-Math.sin(ry)*.3),z+1);}
   }};
@@ -77,6 +78,17 @@ export function buildVillage(scene,models,heightAt){
   const sx=id==="Bench"?x:centre.x,sz=id==="Bench"?z:centre.z;
   ray.set(new THREE.Vector3(sx,at.y+3,sz),down);const hit=ray.intersectObject(probe,true)[0];
   SEATS[key]={x:sx,z:sz,y:hit?hit.point.y:at.y+.5,face};
+ }
+ // Beds: where to lie, how high, and which way the head goes (away from the foot of the frame).
+ for(const [key,x,z] of [["tam",-28.5,42.8],["maren",-43.2,58.6]]){
+  let nearest=null,best=1e9;const at=new THREE.Vector3();
+  for(const m of places.Bed_Twin1){at.setFromMatrixPosition(m);const d=Math.hypot(at.x-x,at.z-z);if(d<best){best=d;nearest=m;}}
+  const probe=models.Bed_Twin1.clone(true);probe.applyMatrix4(nearest);probe.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(probe),c=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),axis=size.x>size.z?V3(1,0,0):V3(0,0,1);
+  const top=s=>{ray.set(c.clone().addScaledVector(axis,s*Math.max(size.x,size.z)*.46).setY(box.max.y+1),down);return ray.intersectObject(probe,true)[0]?.point.y??0;};
+  if(top(-1)>top(1))axis.negate();
+  ray.set(c.clone().setY(box.max.y+1),down);const hit=ray.intersectObject(probe,true)[0];
+  BEDS[key]={x:c.x,z:c.z,y:hit?hit.point.y:box.min.y+.6,hx:axis.x,hz:axis.z};
  }
  // Candles and wall lanterns indoors, each with its flame.
  const flameMap=glowMap(),flames=[];
@@ -114,6 +126,11 @@ export function buildVillage(scene,models,heightAt){
 
  return {
   houses,chests,
+  locked:[],
+  doorOf:name=>doors.find(d=>d.name===name),
+  // A locked house can be left, but not entered.
+  barred(x,z,fromX,fromZ){return houses.some(h=>{if(!this.locked.includes(h.name))return false;const b=h.box,within=(px,pz)=>px>b.min.x-.25&&px<b.max.x+.25&&pz>b.min.z-.25&&pz<b.max.z+.25;return within(x,z)&&!within(fromX,fromZ);});},
+  knockAt(x,z){const d=doors.find(d=>this.locked.includes(d.name)&&Math.hypot(x-d.x,z-d.z)<1.8&&!this.insideHouse(x,z));return d&&{name:d.name,x:d.x,y:2.4,z:d.z};},
   // Indoors and beside a window: offer to open or close it.
   windowAt(x,z){
    const house=this.insideHouse(x,z);if(!house)return null;
@@ -138,7 +155,7 @@ export function buildVillage(scene,models,heightAt){
    flames.forEach((s,i)=>s.scale.setScalar(s.userData.size*(.9+.1*Math.sin(t*9+i*2))));
    if(near){lamps[0].position.set(near.x,2.35,near.z);lamps[1].position.copy(near.candle);}
    lamps[0].intensity=near?4.5+4*dark:0;lamps[1].intensity=near?2.5+2.5*dark+.3*Math.sin(t*11):0;
-   for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2||walkers.some(w=>w.route?.length&&Math.hypot(w.x-d.x,w.z-d.z)<2.4)?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
+   for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2&&!this.locked.includes(d.name)||walkers.some(w=>w.route?.length&&Math.hypot(w.x-d.x,w.z-d.z)<2.4)?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
    // Lift the roof out of view so the third-person camera can see indoors.
    for(const h of houses)h.roof.visible=firstPerson||h!==inside;
   }

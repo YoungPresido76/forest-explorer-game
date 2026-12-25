@@ -29,6 +29,8 @@ export const ICONS={
 };
 const ITEMS={
  "Healing Draught":["flask","Restores a good part of your health."],
+ "Wolf Pelt":["charm","Traders pay for these."],
+ "Orc Tusk":["charm","Borin and Tam buy these."],
  "Warden's Token":["token","Elder Maren's thanks for seeing the four stones."],
  "Borin's Whetstone":["stone","Your blows hit 25% harder while you carry it."],
  "Old Silver Ring":["ring","A plain band, worn thin."],

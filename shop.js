@@ -1,0 +1,36 @@
+// Trading: what each neighbour sells, what they pay, and the counter you deal across.
+export const GOODS={
+ "Ilsa the Innkeeper":{title:"The Hollow Inn",buys:["Wolf Pelt","Moonstone"],sells:[["Mug of Ale",4,"drink",12],["Hot Stew",9,"eat",5],["Healing Draught",22,"keep",2]]},
+ "Borin the Smith":{title:"Borin's Forge",buys:["Orc Tusk","Wolf Pelt","Hunter's Knife","Iron Key"],sells:[["Healing Draught",26,"keep",1],["Hunter's Knife",40,"keep",1]]},
+ "Tam":{title:"Tam's Stall",buys:["Old Silver Ring","Wolf Charm","Faded Map Scrap","Moonstone","Wolf Pelt","Orc Tusk"],sells:[["Loaf of Bread",5,"eat",8],["Healing Draught",20,"keep",3],["Wolf Charm",35,"keep",1]]}
+};
+export const PRICE={"Wolf Pelt":9,"Orc Tusk":16,"Old Silver Ring":30,"Iron Key":12,"Wolf Charm":18,"Faded Map Scrap":8,"Moonstone":45,"Hunter's Knife":20};
+
+export function createShop({story,consume,toast}){
+ const box=document.createElement("div");box.id="shop";box.setAttribute("role","dialog");box.hidden=true;document.body.append(box);
+ const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+ let name=null,done=null;
+ function row(label,note,action,off,run){
+  const r=el("div","trade"),what=el("span");what.append(el("b","",label),el("em","",note));
+  const b=el("button","",action);b.disabled=off;b.addEventListener("click",()=>{run();render();});r.append(what,b);return r;
+ }
+ function render(){
+  const g=GOODS[name],save=story.state,sheet=el("div","counter");
+  const head=el("header");head.append(el("h2","",g.title),el("span","",`${save.gold} gold`));sheet.append(head,el("h3","","For sale"));
+  for(const [item,price,use,stock] of g.sells){
+   const left=story.stock(name,item,stock);
+   sheet.append(row(item,left?`${price} gold, ${left} left`:"Sold out until dawn","Buy",!left||save.gold<price,()=>{
+    if(!story.buy(name,item,price,use==="keep",stock))return;
+    if(use==="keep")toast(`${item} added to your satchel.`);else consume(use,item);}));
+  }
+  sheet.append(el("h3","","They'll buy"));
+  const mine=g.buys.filter(i=>save.items.includes(i));
+  for(const item of mine){const n=save.items.filter(i=>i===item).length;sheet.append(row(item,`${PRICE[item]} gold, you have ${n}`,"Sell",false,()=>{story.sell(item,PRICE[item]);}));}
+  if(!mine.length)sheet.append(el("p","",`Nothing of yours yet. They want: ${g.buys.join(", ")}.`));
+  const leave=el("button","leave","Leave");leave.addEventListener("click",close);sheet.append(leave);
+  box.replaceChildren(sheet);
+ }
+ function close(){box.hidden=true;document.body.classList.remove("trading");const d=done;done=null;d?.();}
+ addEventListener("keydown",e=>{if(e.code==="Escape"&&done)close();});
+ return {open(who,after){name=who;done=after;render();box.hidden=false;document.body.classList.add("trading");},get busy(){return !!done;}};
+}

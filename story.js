@@ -4,9 +4,12 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { addBox, movers } from "./world.js";
 import { createRoutines } from "./villagers.js";
 import { groundAt } from "./nature.js";
+import { draw, CHATTER, REACT, DOOR } from "./lines.js";
+import { GOODS } from "./shop.js";
+import { isNight } from "./villagers.js";
 
 const KEY="forest-save";
-function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
+function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save));}catch{}};
 
@@ -16,18 +19,28 @@ const PEOPLE=[
   if(save.stage===0)return {lines:["A traveller. Good. Few walk the trails now.","Four old stones ward this valley: north in the pines, west in the grove, east in the marsh and south in the meadow.","Visit each one and tell me they still stand."],done:()=>{save.stage=save.seen.length===4?2:1;}};
   if(save.stage===1)return {lines:[`You have seen ${save.seen.length} of the four stones. The trails and your map will lead you.`]};
   if(save.stage===2)return {lines:["All four still stand? Then there is time yet.","Take this. You have earned it, and Hollowmere will remember."],done:()=>{save.stage=3;save.gold+=100;save.items.push("Warden's Token");}};
-  return {lines:["The stones hold, for now. Rest while you can."]};}},
+  return null;}},
  {model:"Barbarian",name:"Borin the Smith",x:-56.5,z:44,show:[],talk:()=>{
   if(save.bounty===0)return {lines:["Forge has been cold since the iron stopped coming.","The dead walk in Ashen Marsh, east over the bridge. Put five of them down and I'll make it worth your while."],done:()=>{save.bounty=1;save.kills=0;}};
   if(save.bounty===1&&save.kills<5)return {lines:[`${save.kills} of five. Keep your feet moving when they reach for you.`]};
   if(save.bounty===1)return {lines:["Five! Here's your coin, and a whetstone. Your blows will bite harder now."],done:()=>{save.bounty=2;save.gold+=80;save.items.push("Borin's Whetstone");}};
-  return {lines:["Keep that edge sharp."]};}},
- {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>({lines:["Welcome to the Hollow Inn. No ale, I'm afraid, but the roof is sound.","They say something was left beside each of the old stones."]})},
- {model:"Rogue",name:"Tam",x:-48.4,z:44,show:[],talk:()=>({lines:["The bridges are the dry way over the rivers.","At dusk the grove turns purple. I don't go there then."]})}
+  return null;}},
+ {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>null},
+ {model:"Rogue",name:"Tam",x:-48.4,z:44,show:[],talk:()=>null}
 ];
 const LOOT=["Healing Draught","Old Silver Ring","Iron Key","Wolf Charm","Faded Map Scrap","Moonstone","Hunter's Knife"];
 
-export function createStory(scene,{toast,reveal,converse,changed}){
+// Small talk that fits the hour, the weather and what you have been up to.
+function smallTalk(name,{hour,wet,hurt}){
+ const pool=CHATTER[name],lines=[];
+ if(hurt)lines.push(draw("hurt",REACT.hurt));
+ else if(save.items.includes("Warden's Token")&&Math.random()<.2)lines.push(draw("token",REACT.token));
+ else if(save.kills>2&&Math.random()<.2)lines.push(draw("slayer",REACT.slayer));
+ const mood=isNight(hour)&&Math.random()<.6?"night":wet&&pool.rain&&Math.random()<.5?"rain":"any";
+ lines.push(draw(name+mood,pool[mood]));
+ return {lines};
+}
+export function createStory(scene,{toast,reveal,converse,changed,trade,context}){
  const people=[],chests=[],routines=createRoutines();let talking=null;
  const commit=()=>{store();changed();};
 
@@ -61,7 +74,15 @@ export function createStory(scene,{toast,reveal,converse,changed}){
   },
   finished:()=>[save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
   addChest,
-  kill(gold,dead){save.gold+=gold;if(dead)save.kills++;const drop=Math.random()<.3;if(drop)save.items.push("Healing Draught");commit();toast(drop?`${gold} gold and a Healing Draught`:`${gold} gold`);},
+  kill(gold,dead,loot){save.gold+=gold;if(dead)save.kills++;const got=[];if(loot)got.push(loot);if(Math.random()<.2)got.push("Healing Draught");save.items.push(...got);commit();toast([`${gold} gold`,...got].join(", "));},
+  stock(who,item,full){return save.stock[who+item]??full;},
+  buy(who,item,price,keep,full){const left=save.stock[who+item]??full;if(left<1||save.gold<price)return false;save.stock[who+item]=left-1;save.gold-=price;if(keep)save.items.push(item);commit();return true;},
+  sell(item,price){const i=save.items.indexOf(item);if(i<0)return;save.items.splice(i,1);save.gold+=price;commit();},
+  // Private homes shut their doors at night, unless you have business that can't wait.
+  locked(hour){if(!isNight(hour))return [];const out=["WEAVER'S COTTAGE"];
+   if(!(save.stage===0||save.stage===2))out.push("ELDER'S HOUSE");
+   if(!(save.bounty===1&&save.kills>=5))out.push("THE SMITHY");return out;},
+  knock(door){return door&&{kind:"talk",label:"Knock",name:"Shut for the night",x:door.x,y:door.y,z:door.z,run:()=>toast(draw(door.name,DOOR[door.name]))};},
   use(item){const i=save.items.indexOf(item);if(i<0)return false;save.items.splice(i,1);commit();return true;},
   fall(){save.gold=Math.floor(save.gold*.9);commit();},
   damageBonus:()=>save.items.includes("Borin's Whetstone")?1.25:1,
@@ -79,13 +100,18 @@ export function createStory(scene,{toast,reveal,converse,changed}){
   target(x,z){
    const near=(list,r)=>list.find(o=>Math.hypot(x-o.x,z-o.z)<r);
    const person=near(people,2.8);if(person)return {kind:"talk",label:"Talk",name:person.name,x:person.x,y:person.root.position.y+2.5,z:person.z,run:()=>{
-    const {lines,done}=person.talk();talking=person;converse(person.name,lines,()=>{talking=null;done?.();commit();});}};
+    const now=context(),quest=person.talk(),{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
+    talking=person;converse(person.name,lines,()=>{done?.();commit();
+     // Traders open their counter after a word, but not from their beds.
+     if(!quest&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}};
    const chest=near(chests.filter(c=>!c.open),2.3);
    if(chest)return {kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}};
    return null;
   },
-  update(player,dt,hour){
-   routines(people,dt,{hour,player,speaker:talking});
+  update(player,dt,hour,{swinging=false,locked=[]}={}){
+   // Shelves refill every dawn.
+   if(save.hour<.27&&hour>=.27&&hour<.35){save.stock={};save.day++;store();}save.hour=hour;
+   routines(people,dt,{hour,player,speaker:talking,swinging,locked});
    for(const c of chests)if(c.open&&c.lid&&c.lid.rotation.x>c.shut-1.9)c.lid.rotation.x=Math.max(c.shut-1.9,c.lid.rotation.x-dt*4);
    for(const s of STONES)if(!save.seen.includes(s.id)&&Math.hypot(player.x-s.x,player.z-s.z)<6){save.seen.push(s.id);if(save.stage===1&&save.seen.length===4)save.stage=2;commit();toast(`${s.name} stone found. ${save.seen.length} of 4.`,true);}
   }

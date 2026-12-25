@@ -160,3 +160,19 @@ body:not(.loading) #veil{opacity:0;visibility:hidden}
 
 @media (orientation:landscape) and (max-height:520px){.compass,#dial{width:118px}#dial{height:118px}#objective{left:134px;right:auto;max-width:240px}.actions{transform:scale(.88);transform-origin:bottom right}.pane{max-width:640px}.wards,#ring{width:220px}#atlasMap{width:auto;height:60vh;margin:auto}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation-duration:.01ms!important;transition-duration:.01ms!important}#banner.show{animation:none;opacity:1}.hit span{animation:none}}
+
+/* The trading counter */
+#shop{position:fixed;inset:0;z-index:9;display:flex;align-items:flex-end;justify-content:center}
+#shop[hidden]{display:none}
+.trading #hud,.trading #banner{opacity:0;visibility:hidden}
+.counter{width:100%;max-width:560px;max-height:78%;overflow:auto;touch-action:pan-y;padding:18px 20px var(--bottom);background:var(--night);border-top:1px solid var(--gilt)}
+.counter header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.counter h2{margin:0;font:400 28px/1.2 Fraktur,serif;color:var(--gilt)}
+.counter h3{margin:14px 0 4px;font:italic 16px Cardo,serif;color:var(--fade)}
+.counter p{margin:4px 0;color:var(--fade)}
+.trade{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--stone)}
+.trade b,.trade em{display:block}
+.trade em{font-style:normal;font-size:12px;color:var(--fade)}
+.counter button{font:inherit;min-height:44px;min-width:76px;border:0;background:var(--stone);color:var(--bone);clip-path:var(--cut)}
+.counter button:disabled{opacity:.4}
+.counter .leave{width:100%;margin-top:14px;background:var(--gilt);color:var(--night)}

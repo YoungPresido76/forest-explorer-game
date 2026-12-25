@@ -13,9 +13,9 @@ export const HEROES={
 const KINDS={
  dead_man:{hp:50,damage:8,speed:2.1,walk:.9,gold:6,dead:true,scale:1.1,height:2.2},
  dead_woman:{hp:40,damage:7,speed:2.7,walk:.9,gold:7,dead:true,scale:1.08,height:2.1},
- orc_raider:{hp:80,damage:12,speed:3.4,walk:1.4,gold:13,scale:1.18,height:2.35},
- orc_brute:{hp:150,damage:19,speed:2.7,walk:1.3,gold:28,scale:1.42,height:2.8},
- wolf:{hp:42,damage:8,speed:5.2,walk:1.6,gold:4,size:1.6,height:1.9,sight:16}
+ orc_raider:{hp:80,damage:12,speed:3.4,walk:1.4,gold:13,loot:"Orc Tusk",scale:1.18,height:2.35},
+ orc_brute:{hp:150,damage:19,speed:2.7,walk:1.3,gold:28,loot:"Orc Tusk",scale:1.42,height:2.8},
+ wolf:{hp:42,damage:8,speed:5.2,walk:1.6,gold:4,loot:"Wolf Pelt",size:1.6,height:1.9,sight:16}
 };
 // The wolf's clips use other names.
 const ALIAS={Gallop:"Run",Idle_HitReact1:"Hit"};
@@ -41,7 +41,7 @@ export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
  }
  function strike(f,amount){
   f.hp-=amount;f.alert=true;f.returning=false;onHit(f.x,f.root.position.y+f.kind.height-.3,f.z,Math.round(amount),false);
-  if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead);return;}
+  if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead,f.kind.loot);return;}
   if(f.state!=="swing"){f.state="hurt";f.clock=.35;play(f,"Hit",true,.35);}
  }
 
