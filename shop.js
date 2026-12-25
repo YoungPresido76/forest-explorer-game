@@ -2,6 +2,7 @@
 export const GOODS={
  "Ilsa the Innkeeper":{title:"The Hollow Inn",buys:["Wolf Pelt","Moonstone"],sells:[["Mug of Ale",4,"drink",12],["Hot Stew",9,"eat",5],["Healing Draught",22,"keep",2]]},
  "Borin the Smith":{title:"Borin's Forge",buys:["Orc Tusk","Wolf Pelt","Hunter's Knife","Iron Key"],sells:[["Healing Draught",26,"keep",1],["Hunter's Knife",40,"keep",1]]},
+ "Sylwen":{title:"Sylwen's Pack",buys:["Old Silver Ring","Faded Map Scrap","Iron Key"],sells:[["Moonstone",80,"keep",1],["Healing Draught",24,"keep",2]]},
  "Tam":{title:"Tam's Stall",buys:["Old Silver Ring","Wolf Charm","Faded Map Scrap","Moonstone","Wolf Pelt","Orc Tusk"],sells:[["Loaf of Bread",5,"eat",8],["Healing Draught",20,"keep",3],["Wolf Charm",35,"keep",1]]}
 };
 export const PRICE={"Wolf Pelt":9,"Orc Tusk":16,"Old Silver Ring":30,"Iron Key":12,"Wolf Charm":18,"Faded Map Scrap":8,"Moonstone":45,"Hunter's Knife":20};

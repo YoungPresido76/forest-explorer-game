@@ -26,7 +26,8 @@ const PEOPLE=[
   if(save.bounty===1)return {lines:["Five! Here's your coin, and a whetstone. Your blows will bite harder now."],done:()=>{save.bounty=2;save.gold+=80;save.items.push("Borin's Whetstone");}};
   return null;}},
  {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>null},
- {model:"Rogue",name:"Tam",x:-48.4,z:44,show:[],talk:()=>null}
+ {model:"Rogue",name:"Tam",x:-48.4,z:44,show:[],talk:()=>null},
+ ...[["Sylwen",-38.8,46.4],["Ghol",-28,33],["Arel",1,12],["Nessa",-64.4,52],["Cobb",-8,-8]].map(([name,x,z])=>({model:name,name,x,z,show:[],talk:()=>null}))
 ];
 const LOOT=["Healing Draught","Old Silver Ring","Iron Key","Wolf Charm","Faded Map Scrap","Moonstone","Hunter's Knife"];
 

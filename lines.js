@@ -46,6 +46,21 @@ export const CHATTER={
   any:["Sit anywhere that isn't wet.","Ale's back. Don't ask where I got the barley.","The inn's door never locks. My mother's rule.","A man once paid me in moonstones. Lovely. Useless.","Eat something. You look like the marsh."],
   night:["Late one, is it? The stew's still warm.","Keep your voice down, some of us are drinking."],
   rain:["Shake off outside, love. Floors!"]},
+ "Sylwen":{
+  any:["I carry salt, needles and news. Mostly news.","Your valley smells of rain and old iron.","Elves don't haggle. We wait until you give up.","The stones here are older than my grandmother, and she is old."],
+  night:["Sit by the fire. It costs nothing.","I sleep lightly. The wolves know it."]},
+ "Ghol":{
+ any:["I carry. I don't raid. Tell your friends.","The grove orcs are not my people. They smell wrong.","Heavy box. Light pay. Good day anyway.","You small folk build nice doors."],
+  night:["Fire good. Ale better.","Ghol sings now. You may leave."]},
+ "Arel":{
+  any:["I walk the north road. Someone ought to.","Deer are skittish. Come slow.","Wolves past the second bend. Mind yourself.","The pines go quiet before snow."],
+  night:["My feet are done for the day.","Keep your back to the fire and your eyes out."]},
+ "Nessa":{
+  any:["Two cows, two horses, no sleep.","The brown mare bites. She likes you, probably.","Latch the gate, if you're poking about.","Grass is good this year."],
+  night:["The herd's settled. So am I.","Listen. Nothing. Lovely."]},
+ "Cobb":{
+  any:["Fish don't bite when watched. Stop watching.","Old watcher left in a hurry, if you ask me.","River took my best hat.","The bridge creaks. It's allowed to."],
+  night:["Caught one this big. Ate it. No proof.","Stars are out. Clear tomorrow."]},
  "Tam":{
   any:["Buying? Selling? Staring? All welcome.","I count everything twice. Gold three times.","Sunfall flowers smell like honey.","I'd trade the whole stall for a dry pair of boots.","Stock comes in fresh at dawn."],
   night:["Stall's shut. My mouth isn't, apparently.","Borin snores. Don't tell him."],

@@ -10,6 +10,9 @@ const ROAD=42; // the lane that crosses the village
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const HALF=Math.PI/2;
 const INN=[-45,31];
+// Travellers keep to the paths by day and share the camp fire after dark.
+const camp=(seat,drinks)=>({seat,drinks,via:[[-12,22]]});
+const tour=(stops,seat,drinks)=>({free:true,stops,home:camp(seat,drinks)});
 // at: where to stand. face: which way (radians). act: animation. seat: a named place to sit.
 // door: the building it is in. via: corners to go round on the way. secs: how long.
 const DAY={
@@ -27,7 +30,12 @@ const DAY={
  "Tam":{
   stops:[{at:[-48.4,44],face:-HALF,act:"Idle",secs:9},{at:[-38.8,44],face:-HALF,act:"Interact",secs:10},{at:[-38.6,37],face:.6,act:"PickUp",secs:8},{at:[-45.8,38],face:0,act:"Cheer",secs:5}],
   evening:{door:INN,seat:"innTam",drinks:true},
-  home:{door:[-32,43],seat:"tam",bed:"tam",house:"WEAVER'S COTTAGE"}}
+  home:{door:[-32,43],seat:"tam",bed:"tam",house:"WEAVER'S COTTAGE"}},
+ "Sylwen":tour([{at:[-38.8,46.4],face:-2.4,act:"Idle",secs:18},{at:[-28,33],face:.7,act:"Interact",secs:8},{at:[-12,22],face:2.2,act:"Idle",secs:10},{at:[-28,33],face:-.8,act:"PickUp",secs:6}],"camp1"),
+ "Ghol":tour([{at:[-28,33],face:0,act:"PickUp",secs:10},{at:[-45,40],face:0,act:"Idle",secs:8},{at:[-53,42],face:-HALF,act:"Interact",secs:14},{at:[-45,40],face:HALF,act:"FoldArms",secs:8}],"camp2",true),
+ "Arel":tour([{at:[1,12],face:.5,act:"Idle",secs:8},{at:[-2,0],face:3,act:"Idle",secs:5},{at:[1,-10],face:2,act:"PickUp",secs:6},{at:[-6,-35],face:3.14,act:"Idle",secs:12},{at:[1,-10],face:0,act:"Idle",secs:4},{at:[-2,0],face:0,act:"Idle",secs:4}],"camp3",true),
+ "Nessa":tour([{at:[-64.4,52],face:-HALF,act:"Harvest",secs:14},{at:[-72,43.8],face:0,act:"Water",secs:12},{at:[-64.4,49],face:-HALF,act:"Idle",secs:9}],"camp4"),
+ "Cobb":tour([{at:[-8,-8],face:2.3,act:"Idle",secs:16},{at:[-3.5,-6],face:1.2,act:"Interact",secs:9},{at:[-.6,-4],face:1.6,act:"PickUp",secs:7}],"camp5",true)
 };
 export const isNight=hour=>hour>.755||hour<.27;
 const phaseAt=hour=>hour>=.69&&hour<.84?"evening":isNight(hour)?"night":"day";
@@ -58,6 +66,7 @@ export function createRoutines(){
  // Out of one door, along the lane (so nobody walks through stalls or walls) and in at the next.
  function route(p,goal){
   const at=spot(goal),out=p.inside,into=goal.door;
+  if(DAY[p.name].free)return [...(p.from?.via?[...p.from.via].reverse():[]),...(goal.via||[]),at];
   if(out&&same(out,into))return [...(goal.via||[]),at];
   const path=[],from=out||[p.x,p.z];
   if(out){if(p.from?.via)path.push(...[...p.from.via].reverse());path.push(out);}

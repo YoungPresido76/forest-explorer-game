@@ -13,6 +13,7 @@ import { createWeather } from "./weather.js";
 import { HOUSES } from "./village.js";
 import { createFirstPerson } from "./firstperson.js";
 import { createShop } from "./shop.js";
+import { createWild } from "./wild.js";
 import { createLandscape } from "./landscape.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
@@ -42,7 +43,7 @@ const grass=createGrass(scene),air=createAir(scene),sound=createSound();
 $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.toggle()?"On":"Off";});
 
 let village=null,action=null;
-const waylight=createWaylight(scene);
+const waylight=createWaylight(scene),wild=createWild(scene);
 const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh(),
  trade:(who,done)=>shop.open(who,done),context:()=>({hour:sky.state.hour,wet:weather.state.rain>.3,hurt:combat.health<.5})});
 const shop=createShop({story,toast,consume:(use,item)=>{hands.drink();combat.heal(use==="eat"?.35:.1);toast(use==="eat"?`You eat the ${item.toLowerCase()}.`:"You drink the ale. Warmth spreads through you.");}});
@@ -213,6 +214,7 @@ function updatePlayer(dt){
  cull(player.x,player.z);
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
+ wild.update(dt,player,time.value);
  story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});
  if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z)||village?.windowAt(player.x,player.z)||story.knock(village?.knockAt(player.x,player.z))||null;
  camera.updateMatrixWorld();
@@ -235,6 +237,8 @@ async function loadForest(){try{manifest=await getManifest();// The grown heroes
  STONE_CHESTS.forEach(([x,z],i)=>story.addChest(kit.Chest_Wood,new THREE.Matrix4().makeRotationY(i*1.7).setPosition(x,heightAt(x,z),z),"stone-"+i));
  const villagers=Object.fromEntries((manifest.villagers||[]).map(v=>[v.id,v]));
  await story.addPeople(async id=>{const gltf=await loader.loadAsync(ASSET_BASE_URL+villagers[id].path);gltf.scene.userData.scale=villagers[id].scale;return gltf;});
+ const beastPaths=Object.fromEntries((manifest.animals||[]).map(v=>[v.id,v.path]));
+ await wild.load(async id=>beastPaths[id]&&loader.loadAsync(ASSET_BASE_URL+beastPaths[id]));
  const foePaths=Object.fromEntries((manifest.enemies||[]).map(v=>["enemy:"+v.id,v.path]));
  await combat.load(p=>loader.loadAsync(ASSET_BASE_URL+foePaths[p]));
  }catch(e){console.error(e);toast(e.message||"The world could not load. Check your connection and reopen the game.");}
@@ -244,7 +248,7 @@ const ui=createUI({story,combat,poi,onUse:drink,onView:toggleView,
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
 loadForest();
 
-$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]).filter(h=>h.kind),...(m.villagers||[]),...(m.enemies||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
+$("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]).filter(h=>h.kind),...(m.villagers||[]),...(m.enemies||[]),...(m.animals||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);

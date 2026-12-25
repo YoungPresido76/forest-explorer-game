@@ -11,7 +11,10 @@ export const HOUSES=[
  {name:"ELDER'S HOUSE",x:-45,z:57,w:6,d:6,rot:2,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-1.8,-1.6],["Bookcase_2",.8,-2.6],["Table_Large",1.2,.2,0,1.57],["Chair_1",.2,.2,0,1.57],["CandleStick_Triple",1.2,.2,.81],["Chest_Wood",-2.3,1.2,0,1.57]],lanterns:[[-1,-3],[2,-3]]},
  {name:"WATCHER'S CABIN",x:-13,z:-15,w:4,d:4,rot:0,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-.8,-.5],["Chest_Wood",1,-1.4],["Table_Plate",1.3,.3,.58],["Stool",1.3,.3]],candles:[["CandleStick_Triple",1,-1.4,"Chest_Wood"]],lanterns:[[0,-2]]}
 ];
-const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCrate_Apple",-50,42.6,0],["Prop_Wagon",-38,35,.6],["Barrel",-49,35,0],["Barrel",-49.8,35.6,0],["Prop_Crate",-41,34.6,.3],["Bench",-42.6,45.5,1.57],["Cauldron",-47.6,39,0],
+const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCrate_Apple",-50,42.6,0],["Prop_Wagon",-38,35,.6],["Barrel",-49,35,0],["Barrel",-49.8,35.6,0],["Prop_Crate",-41,34.6,.3],["Bench",-42.6,45.5,1.57],
+ // The paddock, with a gap for a gate, and the travellers' camp around its fire.
+ ...[0,1,2,3,4,5].flatMap(i=>[["Prop_WoodenFence_Single",-77+i*2,45.5,0],["Prop_WoodenFence_Single",-77+i*2,58.5,0]]),...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-78,46.6+i*2.15,1.57]),...[0,1,4,5].map(i=>["Prop_WoodenFence_Single",-66,46.6+i*2.15,1.57]),
+ ["Stool",-18.8,16,0],["Stool",-17.6,14.3,0],["Stool",-15.6,14.5,0],["Stool",-15.3,17,0],["Stool",-17,17.8,0],["Crate_Wooden",-20,13.5,.4],["Bag",-19.2,14,0],["Crate_Wooden",-14,19,1.2],["Cauldron",-47.6,39,0],
  ...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-62+i*2,54,0]),...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-38+i*2,54,0])];
 const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Stool|Chair|Bed|Table_Large|Bookcase|Cabinet|Chest|Anvil|Workbench|WeaponStand|Prop_WoodenFence|Nightstand)/;
 
@@ -20,7 +23,8 @@ export const LANTERNS=HOUSES.map(h=>{const a=h.rot*Math.PI/2,W=h.w/2,u=-W+1+Math
 // Where people can sit: filled in once the furniture is placed. y is the top of the seat, face the way the sitter looks.
 export const SEATS={},BEDS={};
 const HALF=Math.PI/2;
-const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-46.4,24.7,0],innTam:["Bench",-44.8,24.7,0],bench:["Bench",-42.6,45.5,-HALF]};
+const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-46.4,24.7,0],innTam:["Bench",-44.8,24.7,0],bench:["Bench",-42.6,45.5,-HALF],
+ camp1:["Stool",-18.8,16,HALF],camp2:["Stool",-17.6,14.3,.34],camp3:["Stool",-15.6,14.5,-.75],camp4:["Stool",-15.3,17,-2.1],camp5:["Stool",-17,17.8,3.14]};
 // The warm panes behind every window; the sky fades them in at night.
 export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
 

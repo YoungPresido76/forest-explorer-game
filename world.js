@@ -137,7 +137,7 @@ export function plant(scene,models){
     const x=cx+rand(0,CELL),z=cz+rand(0,CELL),scale=rand(.8,1.2),rot=rand(0,6.28);
     const r=RADIUS[id]||RADIUS[id.split("_")[0]];
     if(Math.max(Math.abs(x),Math.abs(z))>LIMIT+8||riverDist(x,z)<7||pathDist(x,z)<(r?3.5:2))continue;
-    if(Math.hypot(x+45,z-41)<26||Math.hypot(x+13,z+15)<8||Math.hypot(x,z-13)<7)continue;
+    if(Math.hypot(x+45,z-41)<26||Math.hypot(x+72,z-52)<11||Math.hypot(x+17,z-16)<6||Math.hypot(x+13,z+15)<8||Math.hypot(x,z-13)<7)continue;
     spots.push([x,heightAt(x,z)-.05,z,scale,rot]);if(r)addObstacle(x,z,r*scale);
    }
    if(!spots.length)continue;
