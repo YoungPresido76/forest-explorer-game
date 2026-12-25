@@ -60,10 +60,11 @@ export function addObstacle(x,z,r){const k=Math.floor(x/8)+","+Math.floor(z/8);(
 const boxes=[];
 // Things that walk about.
 export const movers=[];
-export function addBox(x1,z1,x2,z2){boxes.push([x1,z1,x2,z2]);}
+// low: something you can jump over.
+export function addBox(x1,z1,x2,z2,low=false){boxes.push([x1,z1,x2,z2,low]);}
 // Walls and furniture only.
 export const hitsWall=(x,z)=>boxes.some(([a,b,c,d])=>x>a-.2&&x<c+.2&&z>b-.2&&z<d+.2);
-export function collides(x,z){if(movers.some(o=>Math.hypot(x-o.x,z-o.z)<o.r))return true;if(boxes.some(([a,b,c,d])=>x>a-.25&&x<c+.25&&z>b-.25&&z<d+.25))return true;const cx=Math.floor(x/8),cz=Math.floor(z/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of obstacles.get((cx+i)+","+(cz+j))||[])if(Math.hypot(x-o.x,z-o.z)<o.r)return true;return false;}
+export function collides(x,z,lift=0){if(movers.some(o=>Math.hypot(x-o.x,z-o.z)<o.r))return true;if(boxes.some(([a,b,c,d,low])=>!(low&&lift>.55)&&x>a-.25&&x<c+.25&&z>b-.25&&z<d+.25))return true;const cx=Math.floor(x/8),cz=Math.floor(z/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of obstacles.get((cx+i)+","+(cz+j))||[])if(Math.hypot(x-o.x,z-o.z)<o.r)return true;return false;}
 
 const dirt=new THREE.Color(0x8d7a5a),rock=new THREE.Color(0x5d625c);
 export function groundColor(x,z,h,c){

@@ -26,6 +26,15 @@ export function reach([upper,lower,hand],target,weight){
  }
 }
 
+// Which way does the blade or staff run, seen from the hand?
+export function tipOf(hand,weapon){
+ hand.updateWorldMatrix(true,true);
+ const box=new THREE.Box3(),inverse=new THREE.Matrix4().copy(hand.matrixWorld).invert();
+ weapon.traverse(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();box.union(o.geometry.boundingBox.clone().applyMatrix4(inverse.clone().multiply(o.matrixWorld)));});
+ const size=box.getSize(new THREE.Vector3()),axis=size.x>size.y&&size.x>size.z?"x":size.y>size.z?"y":"z",tip=new THREE.Vector3();
+ tip[axis]=Math.abs(box.max[axis])>Math.abs(box.min[axis])?1:-1;return tip;
+}
+
 export function createFirstPerson(){
  let rigged=null,rig=null,sip=0,grab=0,swingClock=0,wasSwinging=false,bob=0;
  const saved=[],a=V(0,0,0),b=V(0,0,0),q=new THREE.Quaternion(),delta=new THREE.Quaternion();
@@ -41,11 +50,7 @@ export function createFirstPerson(){
   if(rig.head){rig.head.getWorldPosition(a);hero.root.getWorldPosition(b);rig.eye=a.y-b.y+.1;}
   const hand=rig.right[2];
   if(rig.weapon&&hand){
-   // Which way does the blade or staff run, seen from the hand?
-   const box=new THREE.Box3(),inverse=new THREE.Matrix4().copy(hand.matrixWorld).invert();
-   rig.weapon.traverse(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();box.union(o.geometry.boundingBox.clone().applyMatrix4(inverse.clone().multiply(o.matrixWorld)));});
-   const size=box.getSize(V()),axis=size.x>size.y&&size.x>size.z?"x":size.y>size.z?"y":"z";
-   rig.tip=V();rig.tip[axis]=Math.abs(box.max[axis])>Math.abs(box.min[axis])?1:-1;rig.size=rig.weapon.scale.clone();
+   rig.tip=tipOf(hand,rig.weapon);rig.size=rig.weapon.scale.clone();
   }
  }
  function keep(bones){for(const o of bones)if(o)saved.push([o,o.quaternion.clone()]);}
@@ -56,7 +61,7 @@ export function createFirstPerson(){
   eye(hero){if(!hero)return 1.6;if(hero!==rigged){this.restore();setup(hero);}return rig.eye;},
   // Call before the animation runs, so it starts from a clean pose.
   restore(){for(const [o,quat] of saved)o.quaternion.copy(quat);saved.length=0;rig?.head?.scale.setScalar(1);if(rig?.size)rig.weapon.scale.copy(rig.size);},
-  pose({hero,kind,camera,player,yaw,first,swinging,duration,moving,down,dt}){
+  pose({hero,kind,camera,player,yaw,first,swinging,duration,moving,down,dt,lying,armed=true,lantern}){
    if(!hero)return;if(hero!==rigged)setup(hero);
    sip=Math.max(0,sip-dt);grab=Math.max(0,grab-dt);
    if(swinging&&!wasSwinging)swingClock=0;wasSwinging=swinging;swingClock+=dt;
@@ -65,6 +70,9 @@ export function createFirstPerson(){
    if(first&&rig.size)rig.weapon.scale.copy(rig.size).multiplyScalar(.68);
    if(bottle.parent)bottle.removeFromParent();
    if(down)return;
+   // The hand may be holding something other than what you set out with.
+   const held=hero.root.getObjectByName("Knife_Held");const blade=held?.visible?held:rig.weapon;
+   if(lying)return;
    hero.root.updateMatrixWorld(true);
    // The view the hands follow: where you look, or where the body faces.
    const tilt=first?camera.rotation.x:0;
@@ -89,8 +97,10 @@ export function createFirstPerson(){
     if(grab>0){const k=Math.sin(Math.PI*(1-grab/.7));pos.lerp(V(.06,-.22,.78),k);}
     const weight=attacking?1:look;
     keep(rig.right);reach(rig.right,world(pos),weight);
-    if(rig.weapon&&rig.tip){const hand=rig.right[2];hand.getWorldQuaternion(q);a.copy(rig.tip).applyQuaternion(q);delta.setFromUnitVectors(a,aim(dir));if(weight<1)delta.slerp(none,1-weight);twist(hand,delta);}
+    if(armed&&blade&&rig.tip){const hand=rig.right[2];hand.getWorldQuaternion(q);a.copy(rig.tip).applyQuaternion(q);delta.setFromUnitVectors(a,aim(dir));if(weight<1)delta.slerp(none,1-weight);twist(hand,delta);}
    }else if(grab>0&&!first){keep(rig.right);reach(rig.right,world(V(.15,-.55,.6)),Math.sin(Math.PI*(1-grab/.7)));}
+   // A lantern is carried up and out, where it can light the way.
+   if(lantern&&sip<=0){const up=first?look:1;keep(rig.left);reach(rig.left,world(V(-.14,first?.02:-.55,first?.8:.35)),up);}
    // Drinking: the free hand lifts the flask to your lips.
    if(sip>0){
     const k=Math.min(1,(1.3-sip)*3.5,sip*4);

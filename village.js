@@ -14,7 +14,7 @@ export const HOUSES=[
 const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCrate_Apple",-50,42.6,0],["Prop_Wagon",-38,35,.6],["Barrel",-49,35,0],["Barrel",-49.8,35.6,0],["Prop_Crate",-41,34.6,.3],["Bench",-42.6,45.5,1.57],
  // The paddock, with a gap for a gate, and the travellers' camp around its fire.
  ...[0,1,2,3,4,5].flatMap(i=>[["Prop_WoodenFence_Single",-77+i*2,45.5,0],["Prop_WoodenFence_Single",-77+i*2,58.5,0]]),...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-78,46.6+i*2.15,1.57]),...[0,1,4,5].map(i=>["Prop_WoodenFence_Single",-66,46.6+i*2.15,1.57]),
- ["Stool",-18.8,16,0],["Stool",-17.6,14.3,0],["Stool",-15.6,14.5,0],["Stool",-15.3,17,0],["Stool",-17,17.8,0],["Crate_Wooden",-20,13.5,.4],["Bag",-19.2,14,0],["Crate_Wooden",-14,19,1.2],["Cauldron",-47.6,39,0],
+ ["FarmCrate_Carrot",-64.8,56.2,.3],["Cauldron",-47.6,39,0],
  ...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-62+i*2,54,0]),...[0,1,2,3,4,5].map(i=>["Prop_WoodenFence_Single",-38+i*2,54,0])];
 const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Stool|Chair|Bed|Table_Large|Bookcase|Cabinet|Chest|Anvil|Workbench|WeaponStand|Prop_WoodenFence|Nightstand)/;
 
@@ -22,9 +22,10 @@ const SOLID=/^(Stall|Prop_Wagon|Barrel|Prop_Crate|Bench|Cauldron|Stool|Chair|Bed
 export const LANTERNS=HOUSES.map(h=>{const a=h.rot*Math.PI/2,W=h.w/2,u=-W+1+Math.floor(W/2)*2,out=h.d/2+.55;return {x:h.x+u*Math.cos(a)+out*Math.sin(a),z:h.z-u*Math.sin(a)+out*Math.cos(a),y:2.75};});
 // Where people can sit: filled in once the furniture is placed. y is the top of the seat, face the way the sitter looks.
 export const SEATS={},BEDS={};
+export const CAMP={x:-17,z:16};
+const CAMP_SEATS=[["camp1",-18.8,16],["camp2",-17.45,14.3],["camp3",-15.9,14.35],["camp4",-15.4,17.1],["camp5",-16.7,17.85]];
 const HALF=Math.PI/2;
-const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-46.4,24.7,0],innTam:["Bench",-44.8,24.7,0],bench:["Bench",-42.6,45.5,-HALF],
- camp1:["Stool",-18.8,16,HALF],camp2:["Stool",-17.6,14.3,.34],camp3:["Stool",-15.6,14.5,-.75],camp4:["Stool",-15.3,17,-2.1],camp5:["Stool",-17,17.8,3.14]};
+const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-46.4,24.7,0],innTam:["Bench",-44.8,24.7,0],bench:["Bench",-42.6,45.5,-HALF]};
 // The warm panes behind every window; the sky fades them in at night.
 export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
 
@@ -35,7 +36,7 @@ export function buildVillage(scene,models,heightAt){
  const M=(x,y,z,ry=0)=>new THREE.Matrix4().makeRotationY(ry).setPosition(x,y,z);
  const put=(list,id,m)=>(list[id]??=[]).push(m);
  const bounds=id=>new THREE.Box3().setFromObject(models[id]);
- function solid(id,m,shrink=0){const b=bounds(id).applyMatrix4(m);addBox(b.min.x+shrink,b.min.z+shrink,b.max.x-shrink,b.max.z-shrink);}
+ function solid(id,m,shrink=0){const b=bounds(id).applyMatrix4(m);addBox(b.min.x+shrink,b.min.z+shrink,b.max.x-shrink,b.max.z-shrink,/Fence|Stool|Bench|Crate|Bag|Cauldron/.test(id));}
 
  for(const h of HOUSES){
   const base=M(h.x,.02,h.z,h.rot*Math.PI/2),roofs={},W=h.w/2,D=h.d/2;
@@ -49,9 +50,9 @@ export function buildVillage(scene,models,heightAt){
    if(window)panes.push(at("Window_Wide_Round1",x,0,z,ry));
    if(door){at("DoorFrame_Round_WoodDark",x,0,z,ry);
     if(models.Lantern_Wall)put(places,"Lantern_Wall",base.clone().multiply(M(x,2.3,z+.05,0)).multiply(new THREE.Matrix4().makeScale(.7,.7,.7)));
-    const pivot=new THREE.Group();pivot.applyMatrix4(base.clone().multiply(M(x,0,z,ry)).multiply(M(-.53,0,-.08)));
-    const leaf=models.Door_1_Round.clone(true);pivot.add(leaf);scene.add(pivot);
-    const centre=new THREE.Vector3(x,0,z).applyMatrix4(base);doors.push({leaf,x:centre.x,z:centre.z,open:0,name:h.name});
+    const pivot=new THREE.Group(),hinge=new THREE.Group();hinge.applyMatrix4(base.clone().multiply(M(x,0,z,ry)).multiply(M(-.53,0,-.08)));hinge.add(pivot);
+    pivot.add(models.Door_1_Round.clone(true));scene.add(hinge);
+    const centre=new THREE.Vector3(x,0,z).applyMatrix4(base);const turn=h.rot*Math.PI/2+ry;doors.push({leaves:[[pivot,1.9]],x:centre.x,z:centre.z,nx:Math.sin(turn),nz:Math.cos(turn),half:1,open:0,want:false,name:h.name});
     block(u-1,D-.3,u-.7,D);block(u+.7,D-.3,u+1,D);
    }else{const a=Math.abs(Math.cos(ry))>.5;if(a)block(x-1,Math.min(z,z-Math.cos(ry)*.3),x+1,Math.max(z,z-Math.cos(ry)*.3));else block(Math.min(x,x-Math.sin(ry)*.3),z-1,Math.max(x,x-Math.sin(ry)*.3),z+1);}
   }};
@@ -83,6 +84,8 @@ export function buildVillage(scene,models,heightAt){
   ray.set(new THREE.Vector3(sx,at.y+3,sz),down);const hit=ray.intersectObject(probe,true)[0];
   SEATS[key]={x:sx,z:sz,y:hit?hit.point.y:at.y+.5,face};
  }
+ // The travellers sit on fallen logs round their fire, so there is nothing to tidy away.
+ for(const [key,x,z] of CAMP_SEATS)SEATS[key]={x,z,y:heightAt(x,z)+.44,face:Math.atan2(CAMP.x-x,CAMP.z-z)};
  // Beds: where to lie, how high, and which way the head goes (away from the foot of the frame).
  for(const [key,x,z] of [["tam",-28.5,42.8],["maren",-43.2,58.6]]){
   let nearest=null,best=1e9;const at=new THREE.Vector3();
@@ -94,6 +97,13 @@ export function buildVillage(scene,models,heightAt){
   ray.set(c.clone().setY(box.max.y+1),down);const hit=ray.intersectObject(probe,true)[0];
   BEDS[key]={x:c.x,z:c.z,y:hit?hit.point.y:box.min.y+.6,hx:axis.x,hz:axis.z};
  }
+ // The paddock gate: two leaves of rails in the gap on the east side.
+ {const wood=new THREE.MeshLambertMaterial({color:0x6b4a2e}),y=heightAt(-66,52),leaves=[];
+  for(const side of[-1,1]){const hinge=new THREE.Group(),pivot=new THREE.Group();hinge.position.set(-66,y,52+side*2.05);hinge.add(pivot);scene.add(hinge);
+   for(const [h,len,at] of[[.45,2,1],[.85,2,1]]){const rail=new THREE.Mesh(new THREE.BoxGeometry(.09,.13,len),wood);rail.position.set(0,h,-side*at);pivot.add(rail);}
+   for(const at of[.06,1.95]){const post=new THREE.Mesh(new THREE.BoxGeometry(.13,1.05,.13),wood);post.position.set(0,.52,-side*at);pivot.add(post);}
+   leaves.push([pivot,side*1.6]);}
+  doors.push({leaves,x:-66,z:52,nx:1,nz:0,half:2.2,open:0,want:false,name:"Paddock gate",gate:true});}
  // Candles and wall lanterns indoors, each with its flame.
  const flameMap=glowMap(),flames=[];
  const flame=(x,y,z,size)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:flameMap,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));s.position.set(x,y,z);s.scale.setScalar(size);s.userData.size=size;scene.add(s);flames.push(s);};
@@ -133,8 +143,18 @@ export function buildVillage(scene,models,heightAt){
   locked:[],
   doorOf:name=>doors.find(d=>d.name===name),
   // A locked house can be left, but not entered.
-  barred(x,z,fromX,fromZ){return houses.some(h=>{if(!this.locked.includes(h.name))return false;const b=h.box,within=(px,pz)=>px>b.min.x-.25&&px<b.max.x+.25&&pz>b.min.z-.25&&pz<b.max.z+.25;return within(x,z)&&!within(fromX,fromZ);});},
+  barred(x,z,fromX,fromZ){
+   // A shut door stops you, though you can always step back from it.
+   for(const d of doors){if(d.open>.6)continue;const dx=x-d.x,dz=z-d.z,depth=dx*d.nx+dz*d.nz,along=dx*d.nz-dz*d.nx;
+    if(Math.abs(along)<d.half&&Math.abs(depth)<.38&&Math.abs(depth)<Math.abs((fromX-d.x)*d.nx+(fromZ-d.z)*d.nz))return true;}
+   return houses.some(h=>{if(!this.locked.includes(h.name))return false;const b=h.box,within=(px,pz)=>px>b.min.x-.25&&px<b.max.x+.25&&pz>b.min.z-.25&&pz<b.max.z+.25;return within(x,z)&&!within(fromX,fromZ);});},
   knockAt(x,z){const d=doors.find(d=>this.locked.includes(d.name)&&Math.hypot(x-d.x,z-d.z)<1.8&&!this.insideHouse(x,z));return d&&{name:d.name,x:d.x,y:2.4,z:d.z};},
+  // The door in reach, to open or shut.
+  doorAt(x,z){
+   let door=null,best=2.1;for(const d of doors){const g=Math.hypot(x-d.x,z-d.z);if(g<best){best=g;door=d;}}
+   if(!door||(this.locked.includes(door.name)&&!this.insideHouse(x,z)))return null;
+   return {kind:"open",label:door.want?"Close":"Open",name:door.gate?"Paddock gate":"Door",x:door.x,y:door.gate?heightAt(door.x,door.z)+1.6:2.4,z:door.z,shut:door.open<.6,run:()=>{door.want=!door.want;}};
+  },
   // Indoors and beside a window: offer to open or close it.
   windowAt(x,z){
    const house=this.insideHouse(x,z);if(!house)return null;
@@ -159,7 +179,12 @@ export function buildVillage(scene,models,heightAt){
    flames.forEach((s,i)=>s.scale.setScalar(s.userData.size*(.9+.1*Math.sin(t*9+i*2))));
    if(near){lamps[0].position.set(near.x,2.35,near.z);lamps[1].position.copy(near.candle);}
    lamps[0].intensity=near?4.5+4*dark:0;lamps[1].intensity=near?2.5+2.5*dark+.3*Math.sin(t*11):0;
-   for(const d of doors){d.open+=((Math.hypot(x-d.x,z-d.z)<3.2&&!this.locked.includes(d.name)||walkers.some(w=>w.route?.length&&Math.hypot(w.x-d.x,w.z-d.z)<2.4)?1:0)-d.open)*Math.min(1,dt*6);d.leaf.rotation.y=d.open*1.9;}
+   for(const d of doors){
+    // Neighbours open doors for themselves and shut them after; yours stay as you leave them.
+    const passing=walkers.some(w=>w.route?.length&&Math.hypot(w.x-d.x,w.z-d.z)<2.4)&&!d.gate;
+    if(this.locked.includes(d.name)&&!inside)d.want=false;
+    d.open+=((d.want||passing?1:0)-d.open)*Math.min(1,dt*6);for(const [pivot,angle] of d.leaves)pivot.rotation.y=d.open*angle;
+   }
    // Lift the roof out of view so the third-person camera can see indoors.
    for(const h of houses)h.roof.visible=firstPerson||h!==inside;
   }

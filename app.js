@@ -14,6 +14,8 @@ import { HOUSES } from "./village.js";
 import { createFirstPerson } from "./firstperson.js";
 import { createShop } from "./shop.js";
 import { createWild } from "./wild.js";
+import { createGear, ITEMS } from "./gear.js";
+import { BEDS } from "./village.js";
 import { createLandscape } from "./landscape.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
@@ -47,14 +49,24 @@ const waylight=createWaylight(scene),wild=createWild(scene);
 const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh(),
  trade:(who,done)=>shop.open(who,done),context:()=>({hour:sky.state.hour,wet:weather.state.rain>.3,hurt:combat.health<.5})});
 const shop=createShop({story,toast,consume:(use,item)=>{hands.drink();combat.heal(use==="eat"?.35:.1);toast(use==="eat"?`You eat the ${item.toLowerCase()}.`:"You drink the ale. Warmth spreads through you.");}});
-const combat=createCombat(scene,{toast,reward:(g,dead,loot)=>story.kill(g,dead,loot),damageBonus:()=>story.damageBonus(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
+const gear=createGear(scene,story);
+const combat=createCombat(scene,{toast,reward:(g,dead,loot)=>story.kill(g,dead,loot),damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
 function attack(){
  if(story.talking||!hero)return;
- const dir=combat.attack(hero.def.kind||hero.def.id,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
+ if(stance==="lie")setStance("lie");
+ const own=hero.def.kind||hero.def.id,kind=story.worn().weapon==="Own Weapon"?own:"rogue";
+ const dir=combat.attack(kind,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
  if(dir===null)return;facing=dir;
  const a=hero.actions.attack;if(a){hero.actions[hero.current]?.fadeOut(.08);a.reset();a.setLoop(THREE.LoopOnce);a.timeScale=a.getClip().duration/Math.min(.75,STATS[hero.def.kind||hero.def.id].cooldown);a.fadeIn(.08).play();hero.current="attack";}
 }
-function drink(){if(combat.health<1&&story.use("Healing Draught")){combat.heal(.6);hands.drink();toast("You drink the draught.");}else toast(combat.health<1?"No Healing Draught in your satchel.":"You are unhurt.");}
+// Eat or drink something from the satchel.
+function consume(item="Healing Draught"){
+ const it=ITEMS[item];
+ if(combat.health>=1&&item==="Healing Draught")return toast("You are unhurt.");
+ if(!story.use(item))return toast(`No ${item} in your satchel.`);
+ combat.heal(it.heal);hands.drink();toast(it.use==="eat"?`You eat the ${item.toLowerCase()}.`:"You drink the draught.");
+}
+const drink=()=>consume();
 $("#healBtn").addEventListener("click",drink);
 const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
 {name:"HOLLOWMERE VILLAGE",x:-45,z:40,description:"Hollowmere. The hearths are cold, but the doors are unlocked."},
@@ -69,7 +81,7 @@ const isTouch=matchMedia("(pointer: coarse)").matches;
 $("#hint").textContent=isTouch?"":"WASD move, Shift walk, Space jump, E act, F attack, M codex";
 $("#moveZone").hidden=!isTouch;
 let yaw=0,pitch=0;const keys={},joy={x:0,y:0};let lookPointer=null,lx=0,ly=0;
-addEventListener("keydown",e=>{if(ui.open)return;keys[e.code]=true;if(e.code==="KeyE")explore();if(e.code==="KeyF")attack();if(e.code==="KeyV")toggleView();if(e.code==="KeyC")nextHero();if(e.code==="Space"){e.preventDefault();jump();}});
+addEventListener("keydown",e=>{if(ui.open)return;keys[e.code]=true;if(e.code==="KeyE")explore();if(e.code==="KeyF")attack();if(e.code==="KeyV")toggleView();if(e.code==="KeyC")nextHero();if(e.code==="KeyX")setStance("crouch");if(e.code==="KeyZ")setStance("lie");if(e.code==="Space"){e.preventDefault();jump();}});
 addEventListener("keyup",e=>keys[e.code]=false);
 renderer.domElement.addEventListener("click",()=>{if(!isTouch&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();});
 document.addEventListener("mousemove",e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0022,-1.2,1.2);}});
@@ -88,6 +100,14 @@ zone.addEventListener("pointerup",resetStick);zone.addEventListener("pointercanc
 function act(){const mode=$("#actBtn").dataset.mode;if(mode==="attack")attack();else explore();}
 $("#actBtn").addEventListener("pointerdown",act);
 $("#actBtn").addEventListener("keydown",e=>{if(e.code==="Enter")act();});
+// Feeding the animals, and the carrot crate by their gate.
+function nearbyWork(){
+ const x=player.x,z=player.z,door=village?.doorAt(x,z);if(door?.shut)return door;
+ const person=story.target(x,z);if(person)return person;
+ if(Math.hypot(x+64.8,z-56.2)<2&&story.count("Carrot")<6)return {kind:"open",label:"Take",name:"Carrots",x:-64.8,y:groundAt(-64.8,56.2)+1.2,z:56.2,run:()=>{story.give("Carrot",3);toast("You take three carrots.");}};
+ const beast=wild.target(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);});
+ return beast||village?.windowAt(x,z)||door||story.knock(village?.knockAt(x,z))||null;
+}
 function explore(){if(story.talking)return;if(action){if(action.kind!=="talk")hands.grab();return action.run();}const near=ui.nearPoi(player.x,player.z);toast(near?near.description:"Keep exploring. There are places to discover along the trail.",true);}
 
 // The player is separate from the camera, so both views share one position and one controller.
@@ -109,7 +129,17 @@ const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
 
 function setViewLabel(){$("#viewBtn").textContent=firstPerson?"First person":"Third person";}
 function toggleView(){firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
-function jump(){if(!story.talking&&!combat.down&&lift<=0)velY=7;}
+// Standing, crouching or lying down. Jumping gets you up first.
+let stance="stand",bed=null;
+function setStance(next){
+ if(story.talking||combat.down||lift>0)return;stance=stance===next?"stand":next;bed=null;
+ // Lie on a bed if one is within reach.
+ if(stance==="lie")bed=Object.values(BEDS).find(b=>Math.hypot(player.x-b.x,player.z-b.z)<2.2)||null;
+ $("#crouchBtn").setAttribute("aria-pressed",stance==="crouch");$("#lieBtn").setAttribute("aria-pressed",stance==="lie");
+}
+function jump(){if(stance!=="stand")return setStance(stance);if(!story.talking&&!combat.down&&lift<=0)velY=7;}
+$("#crouchBtn").addEventListener("pointerdown",()=>setStance("crouch"));
+$("#lieBtn").addEventListener("pointerdown",()=>setStance("lie"));
 setViewLabel();
 $("#jumpBtn").addEventListener("pointerdown",jump);
 
@@ -122,7 +152,7 @@ function loadHero(def){
   root.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
   root.scale.setScalar(def.scale||.8);root.getObjectByName("Sword")?.scale.multiplyScalar(.8);
   const mixer=new THREE.AnimationMixer(root),actions={};
-  for(const name of ["Idle","Walking_A","Running_A","Jump_Idle"]){const clip=THREE.AnimationClip.findByName(gltf.animations,name);if(clip)actions[name]=mixer.clipAction(clip);}
+  for(const name of ["Idle","Walking_A","Running_A","Jump_Idle","Crouch","Crouch_Walk"]){const clip=THREE.AnimationClip.findByName(gltf.animations,name);if(clip)actions[name]=mixer.clipAction(clip);}
   const death=THREE.AnimationClip.findByName(gltf.animations,"Death_A");if(death){actions.Death_A=mixer.clipAction(death);actions.Death_A.setLoop(THREE.LoopOnce);actions.Death_A.clampWhenFinished=true;}
   const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip)||THREE.AnimationClip.findByName(gltf.animations,def.attack);if(hit)actions.attack=mixer.clipAction(hit);
   actions.Idle?.play();
@@ -154,15 +184,17 @@ function updatePlayer(dt){
  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
  const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
- const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));if(story.talking||combat.down)move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
+ const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));
+ // Pushing the stick while lying down gets you up.
+ if(stance==="lie"&&move.length()>.3)setStance("lie");if(combat.down&&stance!=="stand"){stance="stand";bed=null;}if(story.talking||combat.down||stance==="lie")move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
  // A small joystick push (or Shift) walks, a full push runs.
  const amount=move.length(),moving=amount>.08,walking=keys.ShiftLeft||keys.ShiftRight||amount<.75;
  if(moving){
-  const step=move.clone().normalize().multiplyScalar(dt*(walking?2.8:6.2));
+  const step=move.clone().normalize().multiplyScalar(dt*(stance==="crouch"?1.6:walking?2.8:6.2));
   const nx=THREE.MathUtils.clamp(player.x+step.x,-LIMIT,LIMIT),nz=THREE.MathUtils.clamp(player.z+step.z,-LIMIT,LIMIT);
   // Axis-separated collision lets the player slide along object edges.
-  if(!collides(nx,player.z)&&!village?.barred(nx,player.z,player.x,player.z))player.x=nx;
-  if(!collides(player.x,nz)&&!village?.barred(player.x,nz,player.x,player.z))player.z=nz;
+  if(!collides(nx,player.z,lift)&&!village?.barred(nx,player.z,player.x,player.z))player.x=nx;
+  if(!collides(player.x,nz,lift)&&!village?.barred(player.x,nz,player.x,player.z))player.z=nz;
  }
  velY-=20*dt;lift=Math.max(0,lift+velY*dt);if(lift===0)velY=0;
  player.y=groundAt(player.x,player.z)+lift;
@@ -175,18 +207,28 @@ function updatePlayer(dt){
  // In first person the body sits a little behind your eyes, so you look down on your own legs.
  avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=true;
  if(firstPerson){avatar.position.x+=Math.sin(yaw)*.22;avatar.position.z+=Math.cos(yaw)*.22;}
- const eye=hands.eye(hero);hands.restore();
- animateHero(combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
+ const tall=hands.eye(hero);hands.restore();
+ const lying=stance==="lie",eye=lying?.4:stance==="crouch"?tall-.62:tall,rest=bed?bed.y-player.y+.12:.12;
+ avatar.rotation.order="YXZ";avatar.rotation.x=lying?-Math.PI/2:0;
+ if(lying){
+  // Flat on your back, with your head where you stood (or on the pillow).
+  if(bed)avatar.rotation.y=Math.atan2(-bed.hx,-bed.hz);
+  const to=avatar.rotation.y,hx=bed?bed.x+bed.hx*.75:player.x,hz=bed?bed.z+bed.hz*.75:player.z,len=tall*.95;
+  avatar.position.set(hx+Math.sin(to)*len,player.y+rest,hz+Math.cos(to)*len);
+  // Rest mends you, slowly.
+  combat.heal(dt*(bed?.03:.012));
+ }
+ animateHero(combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":lying?"Idle":stance==="crouch"?(moving?"Crouch_Walk":"Crouch"):!moving?"Idle":walking?"Walking_A":"Running_A",lying?dt*.4:dt);
 
  camera.rotation.order="YXZ";
  const inside=village?.insideHouse(player.x,player.z);
  village?.update(player.x,player.z,dt,inside,firstPerson,story.people);
- if(firstPerson){camera.position.set(player.x,player.y+eye,player.z);camera.rotation.set(pitch,yaw,0);}
+ if(firstPerson){camera.position.set(lying&&bed?bed.x+bed.hx*.75:player.x,player.y+eye+(lying?rest:0),lying&&bed?bed.z+bed.hz*.75:player.z);camera.rotation.set(pitch,yaw,0);}
  else{
   // Indoors the camera looks down from above the walls.
   const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22))-Math.max(0,5.6-camDist)*.2;
   const dir=new THREE.Vector3(-Math.sin(yaw)*Math.cos(look),Math.sin(look),-Math.cos(yaw)*Math.cos(look));
-  const pivot=new THREE.Vector3(player.x,player.y+(inside?1.4:2),player.z);
+  const pivot=new THREE.Vector3(player.x,player.y+(inside?1.4:2)-(lying?1.2:stance==="crouch"?.6:0),player.z);
   let want=inside?5.5:5.6;
   // Outdoors, stop the camera short of house walls.
   if(!inside&&village)for(let d=.4;d<=want;d+=.2){const x=pivot.x-dir.x*d,z=pivot.z-dir.z*d;if(pivot.y-dir.y*d<6&&village.houses.some(h=>x>h.box.min.x-.4&&x<h.box.max.x+.4&&z>h.box.min.z-.4&&z<h.box.max.z+.4)){want=Math.max(1.8,d-.3);break;}}
@@ -195,7 +237,9 @@ function updatePlayer(dt){
   camera.rotation.set(look,yaw,0);
  }
  const kind=hero?.def.kind||hero?.def.id;
- hands.pose({hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
+ const worn=story.worn();
+ hands.pose({lying,armed:!!worn.weapon,lantern:worn.hand==="Lantern",hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
+ gear.update(hero,player,combat.down,{first:firstPerson,camera});
  // While someone speaks, the camera steps in to face them.
  const who=story.speaker;talkBlend=who?Math.min(1,talkBlend+dt*2.2):0;
  if(who){
@@ -214,9 +258,9 @@ function updatePlayer(dt){
  cull(player.x,player.z);
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
- wild.update(dt,player,time.value);
+ wild.update(dt,player,time.value,{hour:sky.state.hour,hasFood:story.count("Carrot")+story.count("Loaf of Bread")>0});
  story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=story.target(player.x,player.z)||village?.windowAt(player.x,player.z)||story.knock(village?.knockAt(player.x,player.z))||null;
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=nearbyWork();
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  waylight(dt,player,ui.goal,ui.waylight);
@@ -243,7 +287,7 @@ async function loadForest(){try{manifest=await getManifest();// The grown heroes
  await combat.load(p=>loader.loadAsync(ASSET_BASE_URL+foePaths[p]));
  }catch(e){console.error(e);toast(e.message||"The world could not load. Check your connection and reopen the game.");}
  document.body.classList.remove("loading");}
-const ui=createUI({story,combat,poi,onUse:drink,onView:toggleView,
+const ui=createUI({story,combat,poi,onUse:consume,onView:toggleView,
  heroes:{list:()=>heroList,current:()=>hero?.def.id},
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
 loadForest();

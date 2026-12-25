@@ -6,10 +6,11 @@ import { createRoutines } from "./villagers.js";
 import { groundAt } from "./nature.js";
 import { draw, CHATTER, REACT, DOOR } from "./lines.js";
 import { GOODS } from "./shop.js";
+import { ITEMS } from "./gear.js";
 import { isNight } from "./villagers.js";
 
 const KEY="forest-save";
-function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
+function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save));}catch{}};
 
@@ -75,7 +76,13 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   },
   finished:()=>[save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
   addChest,
-  kill(gold,dead,loot){save.gold+=gold;if(dead)save.kills++;const got=[];if(loot)got.push(loot);if(Math.random()<.2)got.push("Healing Draught");save.items.push(...got);commit();toast([`${gold} gold`,...got].join(", "));},
+  // What is in each slot right now.
+  worn(){const e=save.equip,have=i=>i&&(i==="Own Weapon"||save.items.includes(i))?i:null;
+   return {weapon:e.weapon===""?null:have(e.weapon)||"Own Weapon",hand:have(e.hand),charm:have(e.charm),stone:e.stone===""?null:have("Borin's Whetstone")};},
+  toggle(item){const slot=ITEMS[item]?.slot;if(!slot)return;save.equip[slot]=this.worn()[slot]===item?"":item;commit();},
+  give(item,n=1){for(let i=0;i<n;i++)save.items.push(item);commit();},
+  count:item=>save.items.filter(i=>i===item).length,
+  kill(gold,dead,loot){if(this.worn().charm==="Old Silver Ring")gold=Math.round(gold*1.25);save.gold+=gold;if(dead)save.kills++;const got=[];if(loot)got.push(loot);if(Math.random()<.2)got.push("Healing Draught");save.items.push(...got);commit();toast([`${gold} gold`,...got].join(", "));},
   stock(who,item,full){return save.stock[who+item]??full;},
   buy(who,item,price,keep,full){const left=save.stock[who+item]??full;if(left<1||save.gold<price)return false;save.stock[who+item]=left-1;save.gold-=price;if(keep)save.items.push(item);commit();return true;},
   sell(item,price){const i=save.items.indexOf(item);if(i<0)return;save.items.splice(i,1);save.gold+=price;commit();},
@@ -86,7 +93,8 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   knock(door){return door&&{kind:"talk",label:"Knock",name:"Shut for the night",x:door.x,y:door.y,z:door.z,run:()=>toast(draw(door.name,DOOR[door.name]))};},
   use(item){const i=save.items.indexOf(item);if(i<0)return false;save.items.splice(i,1);commit();return true;},
   fall(){save.gold=Math.floor(save.gold*.9);commit();},
-  damageBonus:()=>save.items.includes("Borin's Whetstone")?1.25:1,
+  damageBonus(){const w=this.worn();return (w.stone?1.25:1)*(w.weapon===null?.35:w.weapon==="Hunter's Knife"?.85:1);},
+  guard(){return this.worn().charm==="Wolf Charm"?.8:1;},
   async addPeople(loadModel){
    await Promise.all(PEOPLE.map(async def=>{
     const gltf=await loadModel(def.model),root=gltf.scene,gear=[];

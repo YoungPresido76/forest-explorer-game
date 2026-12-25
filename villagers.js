@@ -84,6 +84,9 @@ export function createRoutines(){
  // Step somewhere if no wall or furniture is there.
  function nudge(p,dx,dz){const x=p.x+dx,z=p.z+dz;if(hitsWall(x,z))return false;p.x=x;p.z=z;return true;}
  const bark=(p,kind,secs)=>{if(!p.quiet){say(p,draw(p.name+kind,BARKS[kind]));p.quiet=secs;}};
+ // Complaints are the exception: mostly people just move or turn away, and never all at once.
+ let hush=0;
+ const grumble=(p,kind,chance)=>{if(hush<=0&&Math.random()<chance){p.quiet=0;bark(p,kind,3);hush=12;}};
 
  // Neighbours who find themselves side by side stop to gossip.
  function gossip(people,dt,player){
@@ -103,7 +106,7 @@ export function createRoutines(){
 
  return function update(people,dt,{hour,player,speaker,swinging,locked}){
   const phase=phaseAt(hour);
-  gossip(people,dt,player);
+  gossip(people,dt,player);hush-=dt;
   for(const p of people){
    const d=DAY[p.name],far=Math.hypot(player.x-p.x,player.z-p.z),toYou=Math.atan2(player.x-p.x,player.z-p.z);
    // Undo last frame's arm pose before the animation runs.
@@ -129,16 +132,16 @@ export function createRoutines(){
      face=Math.atan2(dx,dz);
      const ahead=(player.x-p.x)*ux+(player.z-p.z)*uz;
      if(far<1.35&&ahead>0){
-      if(!p.held){p.held=.001;p.annoy+=1;p.side=(ux*(player.z-p.z)-uz*(player.x-p.x))>0?-1:1;p.quiet=0;bark(p,p.annoy>1.6?"cross":"excuse",2.5);}
+      if(!p.held){p.held=.001;p.annoy+=1;p.side=(ux*(player.z-p.z)-uz*(player.x-p.x))>0?-1:1;p.turnsAway=Math.random()<.4;grumble(p,p.annoy>1.6?"cross":"excuse",.3);}
       p.held+=dt;
-      if(p.held<.9){act=p.annoy>1.6&&p.actions.FoldArms?"FoldArms":"Idle";face=toYou;}
+      if(p.held<(p.turnsAway?.7:.15)){act="Idle";if(p.turnsAway)face=toYou+Math.PI*.6*p.side;}
       else{
        // Walk around; try the other side if this one is walled in.
        moving=nudge(p,-uz*p.side*dt*1.3,ux*p.side*dt*1.3);if(!moving){p.side=-p.side;act="Idle";face=toYou;}else face=Math.atan2(-uz*p.side+ux*.5,ux*p.side+uz*.5);
-       if(p.held>2.6){bark(p,"cross",3);p.annoy=2.5;}
+       if(p.held>3&&!p.complained){p.complained=true;grumble(p,"cross",.5);}
       }
      }else{
-      p.held=0;moving=true;p.x+=ux*step;p.z+=uz*step;
+      p.held=0;p.complained=false;moving=true;p.x+=ux*step;p.z+=uz*step;
       // Give each other room on the lane.
       for(const o of people){if(o===p)continue;const ox=o.x-p.x,oz=o.z-p.z,g=Math.hypot(ox,oz);if(g<1.3&&ox*ux+oz*uz>0){const s=(ux*oz-uz*ox)>0?-1:1;nudge(p,-uz*s*dt*1.1,ux*s*dt*1.1);}}
       if(Math.hypot(tx-p.x,tz-p.z)<.25){p.route.shift();if(!p.route.length)p.inside=p.goal.door||null;}
@@ -150,13 +153,14 @@ export function createRoutines(){
     if(partner&&!seat){face=Math.atan2(partner.x-p.x,partner.z-p.z);act=chat.talking===p&&p.actions.Talk?"Talk":"Idle";}
     if(!seat){
      if(far<.95){
-      if(!p.bumped){p.bumped=true;p.annoy+=1;p.quiet=0;bark(p,p.annoy>2?"cross":"bump",3);}
-      if(nudge(p,-(player.x-p.x)/(far||1)*dt*1.6,-(player.z-p.z)/(far||1)*dt*1.6)){act="Walking_A";face=toYou;moving=true;}
+      if(!p.bumped){p.bumped=true;p.annoy+=1;p.turnsAway=Math.random()<.5;grumble(p,p.annoy>2?"cross":"bump",.35);}
+      if(nudge(p,-(player.x-p.x)/(far||1)*dt*1.6,-(player.z-p.z)/(far||1)*dt*1.6)){act="Walking_A";face=p.turnsAway?toYou+Math.PI:toYou;moving=true;}
      }else{p.bumped=false;
       if(far<2.6&&!partner){p.near=(p.near||0)+dt;
        // A glance of greeting, then back to work; linger too long and they say so.
        if(p.near<2.5&&p.annoy<1){face=toYou;act="Idle";}
-       if(p.near>6){bark(p,"linger",9);p.near=2.5;}
+       if(p.near>7){grumble(p,"linger",.3);p.turnsAway=true;p.shy=5;p.near=2.5;}
+       if(p.shy>0){p.shy-=dt;face=toYou+Math.PI;}
       }else p.near=0;
      }
     }

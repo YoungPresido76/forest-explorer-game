@@ -26,7 +26,7 @@ const SPAWNS=[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["de
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 
-export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
+export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}){
  const foes=[],bolts=[];
  let health=1,maxHealth=130,span=1,cooldown=0,swing=0,pending=null,sinceHurt=99,down=0,flash=0;
  const bar=(color,w,h,order)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({color,depthTest:false}));s.scale.set(w,h,1);s.renderOrder=order;return s;};
@@ -100,7 +100,7 @@ export function createCombat(scene,{reward,damageBonus,onHit=()=>{}}){
     f.clock-=dt;f.cool-=dt;
     if(f.state==="rise"||f.state==="hurt"){if(f.clock<=0)f.state="roam";}
     else if(f.state==="swing"){
-     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage/spec.hp;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0){health=0;down=3;pending=null;}}}
+     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage*guard()/spec.hp;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0){health=0;down=3;pending=null;}}}
      if(f.clock<=0)f.state="roam";
     }else{
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);

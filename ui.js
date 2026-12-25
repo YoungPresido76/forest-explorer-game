@@ -1,5 +1,6 @@
 // The interface: the Ward Compass, world-anchored prompts, dialogue and the codex.
 import * as THREE from "three";
+import { ITEMS } from "./gear.js";
 import { LIMIT, ZONES, worldImage, zoneAt } from "./world.js";
 
 const $=s=>document.querySelector(s), el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -26,19 +27,6 @@ export const ICONS={
  knife:'<path d="M4 20l5-5M7 13l4 4M10 14c6-3 9-7 10-11-4 1-8 4-11 10z"/>',
  token:'<path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8 10l4-3 4 3"/>',
  stone:'<path d="M9 21l-2-14 5-5 5 5-2 14zM12 7v6"/>'
-};
-const ITEMS={
- "Healing Draught":["flask","Restores a good part of your health."],
- "Wolf Pelt":["charm","Traders pay for these."],
- "Orc Tusk":["charm","Borin and Tam buy these."],
- "Warden's Token":["token","Elder Maren's thanks for seeing the four stones."],
- "Borin's Whetstone":["stone","Your blows hit 25% harder while you carry it."],
- "Old Silver Ring":["ring","A plain band, worn thin."],
- "Iron Key":["key","No lock you have found takes it yet."],
- "Wolf Charm":["charm","Carved bone on a cord."],
- "Faded Map Scrap":["map","Too faded to read."],
- "Moonstone":["gem","Cool to the touch, even by day."],
- "Hunter's Knife":["knife","Someone kept this sharp."]
 };
 const HEROES={
  knight:["Sword and shield. Stands firm.",{Vigour:1,Strike:1,Reach:.18,Haste:.6}],
@@ -75,7 +63,7 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
  function toast(text,big){const t=$("#toast");t.textContent=text;t.classList.toggle("big",!!big);t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),big?3600:2600);}
  function banner(name,sub){$("#bannerName").textContent=name;$("#bannerSub").textContent=sub||"";const b=$("#banner");b.classList.remove("show");void b.offsetWidth;b.classList.add("show");clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>b.classList.remove("show"),3400);}
  function reveal(item,gold){
-  $("#revealIcon").innerHTML=svg(ICONS[ITEMS[item]?.[0]||"gem"]);$("#revealName").textContent=item;$("#revealGold").textContent=`and ${gold} gold`;
+  $("#revealIcon").innerHTML=svg(ICONS[ITEMS[item]?.icon||"gem"]);$("#revealName").textContent=item;$("#revealGold").textContent=`and ${gold} gold`;
   const r=$("#reveal");r.classList.remove("show");void r.offsetWidth;r.classList.add("show");clearTimeout(revealTimer);revealTimer=setTimeout(()=>r.classList.remove("show"),3000);
  }
  $("#reveal").addEventListener("click",()=>$("#reveal").classList.remove("show"));
@@ -167,25 +155,28 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
   $("#tasks").replaceChildren(...list);
  }
 
+ const WEAPON={warden:"Your sword",seer:"Your staff",stalker:"Your blade"};
+ const label=name=>name==="Own Weapon"?WEAPON[heroes.current()]||"Your weapon":name;
  function satchel(){
-  const counts={};for(const i of story.state.items)counts[i]=(counts[i]||0)+1;
-  const names=Object.keys(counts);if(!counts[chosen])chosen=names[0]||null;
+  const counts={};for(const i of ["Own Weapon",...story.state.items])counts[i]=(counts[i]||0)+1;
+  const names=Object.keys(counts),worn=Object.values(story.worn());if(!counts[chosen])chosen=names[0];
   $("#purse").textContent=`${story.state.gold} gold`;
   const ring=$("#ring");ring.querySelectorAll("button").forEach(b=>b.remove());
   const slots=Math.max(8,names.length);
   for(let i=0;i<slots;i++){
-   const name=names[i],a=i/slots*Math.PI*2-Math.PI/2,b=el("button","slot"+(name?"":" bare"));
+   const name=names[i],a=i/slots*Math.PI*2-Math.PI/2,b=el("button","slot"+(name?"":" bare")+(worn.includes(name)?" worn":""));
    b.style.left=50+Math.cos(a)*41+"%";b.style.top=50+Math.sin(a)*41+"%";b.disabled=!name;
-   if(name){b.innerHTML=svg(ICONS[ITEMS[name]?.[0]||"gem"]);if(counts[name]>1)b.append(el("small","",counts[name]));b.setAttribute("aria-label",name);b.setAttribute("aria-pressed",name===chosen);b.addEventListener("click",()=>{chosen=name;satchel();});}
+   if(name){b.innerHTML=svg(ICONS[ITEMS[name]?.icon||"gem"]);if(counts[name]>1)b.append(el("small","",counts[name]));b.setAttribute("aria-label",label(name)+(worn.includes(name)?", equipped":""));b.setAttribute("aria-pressed",name===chosen);b.addEventListener("click",()=>{chosen=name;satchel();});}
    else b.setAttribute("aria-hidden","true");
    ring.append(b);
   }
-  $("#heart").innerHTML=chosen?svg(ICONS[ITEMS[chosen]?.[0]||"gem"]):"";
-  $("#itemName").textContent=chosen||"Your satchel is empty";
-  $("#itemText").textContent=chosen?ITEMS[chosen]?.[1]||"":"Open chests to fill it.";
-  $("#useItem").hidden=chosen!=="Healing Draught";
+  const item=ITEMS[chosen]||{},on=worn.includes(chosen);
+  $("#heart").innerHTML=svg(ICONS[item.icon||"gem"]);
+  $("#itemName").textContent=label(chosen);
+  $("#itemText").textContent=(on?"Equipped. ":"")+(item.text||"");
+  const button=$("#useItem");button.hidden=!item.use&&!item.slot;button.textContent=item.use==="drink"?"Drink":item.use==="eat"?"Eat":on?"Unequip":"Equip";
  }
- $("#useItem").addEventListener("click",()=>{onUse();satchel();});
+ $("#useItem").addEventListener("click",()=>{const item=ITEMS[chosen];if(item?.use)onUse(chosen);else story.toggle(chosen);satchel();});
 
  const atlasCanvas=$("#atlasMap"),a=atlasCanvas.getContext("2d");atlasCanvas.width=atlasCanvas.height=600;
  const to=n=>(n+LIMIT)/(2*LIMIT)*600;

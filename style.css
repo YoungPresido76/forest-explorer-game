@@ -176,3 +176,10 @@ body:not(.loading) #veil{opacity:0;visibility:hidden}
 .counter button{font:inherit;min-height:44px;min-width:76px;border:0;background:var(--stone);color:var(--bone);clip-path:var(--cut)}
 .counter button:disabled{opacity:.4}
 .counter .leave{width:100%;margin-top:14px;background:var(--gilt);color:var(--night)}
+
+/* Stances, and what you have equipped */
+#crouchBtn{position:absolute;right:92px;bottom:122px;touch-action:none}
+#lieBtn{position:absolute;right:160px;bottom:122px;touch-action:none}
+#crouchBtn[aria-pressed=true],#lieBtn[aria-pressed=true]{background:var(--gilt);color:var(--night)}
+#crouchBtn svg,#lieBtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.slot.worn{box-shadow:0 0 0 2px var(--ward),0 0 10px var(--ward)}
