@@ -11,6 +11,7 @@ import { createWaylight } from "./waylight.js";
 import { createSky } from "./sky.js";
 import { createWeather } from "./weather.js";
 import { HOUSES } from "./village.js";
+import { createFirstPerson } from "./firstperson.js";
 import { createLandscape } from "./landscape.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
@@ -49,7 +50,7 @@ function attack(){
  if(dir===null)return;facing=dir;
  const a=hero.actions.attack;if(a){hero.actions[hero.current]?.fadeOut(.08);a.reset();a.setLoop(THREE.LoopOnce);a.timeScale=a.getClip().duration/Math.min(.75,STATS[hero.def.kind||hero.def.id].cooldown);a.fadeIn(.08).play();hero.current="attack";}
 }
-function drink(){if(combat.health<1&&story.use("Healing Draught")){combat.heal(.6);toast("You drink the draught.");}else toast(combat.health<1?"No Healing Draught in your satchel.":"You are unhurt.");}
+function drink(){if(combat.health<1&&story.use("Healing Draught")){combat.heal(.6);hands.drink();toast("You drink the draught.");}else toast(combat.health<1?"No Healing Draught in your satchel.":"You are unhurt.");}
 $("#healBtn").addEventListener("click",drink);
 const poi=[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
 {name:"HOLLOWMERE VILLAGE",x:-45,z:40,description:"Hollowmere. The hearths are cold, but the doors are unlocked."},
@@ -83,7 +84,7 @@ zone.addEventListener("pointerup",resetStick);zone.addEventListener("pointercanc
 function act(){const mode=$("#actBtn").dataset.mode;if(mode==="attack")attack();else explore();}
 $("#actBtn").addEventListener("pointerdown",act);
 $("#actBtn").addEventListener("keydown",e=>{if(e.code==="Enter")act();});
-function explore(){if(story.talking)return;if(action)return action.run();const near=ui.nearPoi(player.x,player.z);toast(near?near.description:"Keep exploring. There are places to discover along the trail.",true);}
+function explore(){if(story.talking)return;if(action){if(action.kind!=="talk")hands.grab();return action.run();}const near=ui.nearPoi(player.x,player.z);toast(near?near.description:"Keep exploring. There are places to discover along the trail.",true);}
 
 // The player is separate from the camera, so both views share one position and one controller.
 const player=new THREE.Vector3(0,0,13);
@@ -99,6 +100,7 @@ $("#timeBtn").textContent=TIMES[sky.mode];
 $("#timeBtn").addEventListener("click",()=>{const keys=Object.keys(TIMES),next=keys[(keys.indexOf(sky.mode)+1)%keys.length];sky.mode=next;store.set("forest-time",next);$("#timeBtn").textContent=TIMES[next];sky.update(0,camera,player);renderer.render(scene,camera);});
 let firstPerson=store.get("forest-view")==="first";
 const avatar=new THREE.Group();scene.add(avatar);
+const hands=createFirstPerson();
 const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
 
 function setViewLabel(){$("#viewBtn").textContent=firstPerson?"First person":"Third person";}
@@ -158,13 +160,17 @@ function updatePlayer(dt){
   const target=firstPerson?yaw+Math.PI:Math.atan2(move.x,move.z);
   facing+=Math.atan2(Math.sin(target-facing),Math.cos(target-facing))*Math.min(1,dt*14);
  }
- avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=!firstPerson;
+ if(firstPerson)facing=yaw+Math.PI;
+ // In first person the body sits a little behind your eyes, so you look down on your own legs.
+ avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=true;
+ if(firstPerson){avatar.position.x+=Math.sin(yaw)*.22;avatar.position.z+=Math.cos(yaw)*.22;}
+ const eye=hands.eye(hero);hands.restore();
  animateHero(combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":!moving?"Idle":walking?"Walking_A":"Running_A",dt);
 
  camera.rotation.order="YXZ";
  const inside=village?.insideHouse(player.x,player.z);
  village?.update(player.x,player.z,dt,inside,firstPerson,story.people);
- if(firstPerson){camera.position.set(player.x,player.y+1.6,player.z);camera.rotation.set(pitch,yaw,0);}
+ if(firstPerson){camera.position.set(player.x,player.y+eye,player.z);camera.rotation.set(pitch,yaw,0);}
  else{
   // Indoors the camera looks down from above the walls.
   const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22))-Math.max(0,5.6-camDist)*.2;
@@ -177,6 +183,8 @@ function updatePlayer(dt){
   camera.position.copy(pivot).addScaledVector(dir,-camDist);camera.position.y=Math.max(heightAt(camera.position.x,camera.position.z)+.6,camera.position.y);
   camera.rotation.set(look,yaw,0);
  }
+ const kind=hero?.def.kind||hero?.def.id;
+ hands.pose({hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
  // While someone speaks, the camera steps in to face them.
  const who=story.speaker;talkBlend=who?Math.min(1,talkBlend+dt*2.2):0;
  if(who){
