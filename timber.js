@@ -18,7 +18,7 @@ export function createTimber(scene){
   // The closest tree still standing for this task.
   next(x,z,felled){return trees.filter(t=>!felled.includes(t.id)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]||null;},
   // True on the blow that brings it down.
-  chop(t){t.shake=.3;if(++t.hits<HITS)return false;t.hits=0;return true;},
+  chop(t,hits=HITS){t.shake=.3;if(++t.hits<hits)return false;t.hits=0;return true;},
   update(dt,felled){for(const t of trees){
    const down=felled.includes(t.id);t.shake=Math.max(0,t.shake-dt);
    t.top.rotation.z=down?Math.max(-1.5,t.top.rotation.z-dt*2.5):Math.sin(t.shake*60)*t.shake*.2;

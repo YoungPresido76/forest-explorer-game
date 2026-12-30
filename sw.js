@@ -1,4 +1,4 @@
-const SHELL_CACHE="forest-explorer-shell-v22";
+const SHELL_CACHE="forest-explorer-shell-v23";
 const ASSET_CACHE="forest-explorer-assets-v9";
 const SHELL=["./","./index.html","./style.css","./app.js","./config.js","./world.js","./village.js","./nature.js","./story.js","./combat.js","./ui.js","./waylight.js","./sky.js","./weather.js","./villagers.js","./firstperson.js","./lines.js","./shop.js","./wild.js","./gear.js","./landscape.js","./tasks.js","./timber.js","./fonts/fraktur-bold.woff","./fonts/Cardo-Regular.ttf","./fonts/Cardo-Italic.ttf","./fonts/FiraSans-Medium.ttf","./fonts/FiraSans-Bold.ttf","./site.webmanifest"];
 self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(SHELL_CACHE);await c.addAll(SHELL);await self.skipWaiting();})()));

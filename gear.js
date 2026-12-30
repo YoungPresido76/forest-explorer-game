@@ -9,6 +9,10 @@ export const ITEMS={
  "Carrot":{icon:"knife",use:"eat",heal:.08,text:"For you, or for a cow, horse or dog."},
  "Own Weapon":{icon:"attack",slot:"weapon",text:"The arms you set out with."},
  "Hunter's Knife":{icon:"knife",slot:"weapon",text:"Quick and light. Hits softer than a sword."},
+ "Borrowed Axe":{icon:"knife",slot:"weapon",text:"Lent for the firewood task. Three blows a tree."},
+ "Woodsman's Axe":{icon:"knife",slot:"weapon",text:"Your own. Fells a tree in two blows."},
+ "Borrowed Spear":{icon:"knife",slot:"weapon",text:"Lent for the hunt. Get close before you strike."},
+ "Hunting Spear":{icon:"knife",slot:"weapon",text:"Your own. Longer and reaches further."},
  "Lantern":{icon:"token",slot:"hand",text:"Carried in your left hand. Lights your way."},
  "Borin's Whetstone":{icon:"stone",slot:"stone",text:"Your blows hit 25% harder."},
  "Wolf Charm":{icon:"charm",slot:"charm",text:"Worn: wounds hurt you a fifth less."},
@@ -38,12 +42,23 @@ export function createGear(scene,story){
   const tip=new THREE.Mesh(new THREE.ConeGeometry(.0184,.05,4),new THREE.MeshLambertMaterial({color:0x737b84}));tip.geometry.rotateY(Math.PI/4);tip.scale.z=.31;tip.position.y=.235;tip.frustumCulled=false;knife.add(tip);
   knife.position.copy(own.position);knife.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tipOf(hand,own));hand.add(knife);knives.set(hero,knife);return knife;
  }
+ const tools=new WeakMap();
+ function toolFor(hero,name){
+  let set=tools.get(hero);if(!set)tools.set(hero,set={});if(!name||set[name])return set;
+  const hand=hero.root.getObjectByName("hand_r"),own=hero.root.getObjectByName("Sword")||hero.root.getObjectByName("Staff");if(!hand||!own)return set;
+  const tool=new THREE.Group(),wood=0x6b4a2f,iron=0x8a929b;
+  const part=(geo,color,x,y)=>{const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,0);m.frustumCulled=false;tool.add(m);return m;};
+  if(name.endsWith("Axe")){part(new THREE.CylinderGeometry(.016,.018,.55,6),wood,0,.2);part(new THREE.BoxGeometry(.14,.1,.025),iron,.06,.43);}
+  else{part(new THREE.CylinderGeometry(.014,.016,1.1,6),wood,0,.25);part(new THREE.ConeGeometry(.04,.16,6),iron,0,.88);}
+  tool.position.copy(own.position);tool.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tipOf(hand,own));hand.add(tool);set[name]=tool;return set;
+ }
  return {
   // Show the right thing in the right hand, and light what should be lit.
   update(hero,player,hidden,view){
    const worn=story.worn();
    if(hero){const own=hero.root.getObjectByName("Sword")||hero.root.getObjectByName("Staff"),knife=worn.weapon==="Hunter's Knife"?knifeFor(hero):knives.get(hero);
-    if(own)own.visible=worn.weapon==="Own Weapon";if(knife)knife.visible=worn.weapon==="Hunter's Knife";}
+    if(own)own.visible=worn.weapon==="Own Weapon";if(knife)knife.visible=worn.weapon==="Hunter's Knife";
+    const held=/(Axe|Spear)$/.test(worn.weapon||"")?worn.weapon:null;for(const [n,t] of Object.entries(toolFor(hero,held)))t.visible=n===held;}
    const carried=worn.hand==="Lantern"&&hero&&!hidden;lantern.visible=!!carried;
    if(carried){hero.root.updateMatrixWorld(true);hero.root.getObjectByName("hand_l")?.getWorldPosition(lantern.position);}
    // Through your own eyes, your arm would hide the lantern: hang it just beside the hand.

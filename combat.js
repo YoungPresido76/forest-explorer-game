@@ -76,7 +76,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
    cooldown=span=spec.cooldown;swing=Math.min(spec.cooldown,.7);pending={spec,target:best,clock:spec.hit};
    return best?angle(best.x-player.x,best.z-player.z):aim.facing;
   },
-  update(dt,player,hero){
+  update(dt,player,hero,sneaking=false){
    const spec=HEROES[hero]||HEROES.knight;cooldown-=dt;swing-=dt;sinceHurt+=dt;flash=Math.max(0,flash-dt*2.5);
    if(down>0){down-=dt;if(down<=0){down=0;health=1;flash=0;return {respawn:true};}}
    else if(sinceHurt>6)health=Math.min(1,health+dt*.06);
@@ -106,8 +106,9 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
      // Once it gives up, a foe goes all the way home before it looks for you again.
      if(f.returning){if(far<6)f.returning=false;}
-     else if(far>30||(f.alert&&(d>26||down))){f.returning=true;f.alert=false;}
-     else if(d<(f.kind.sight||13)&&!down)f.alert=true;
+     else if(far>30||(f.alert&&(d>(sneaking&&f.hp===f.kind.hp?9:26)||down))){f.returning=true;f.alert=false;}
+     // Creeping low, you are only noticed within a few paces.
+     else if(d<(sneaking?3.5:f.kind.sight||13)&&!down)f.alert=true;
      const goal=f.alert?player:f.home,gx=goal.x-f.x,gz=goal.z-f.z,gap=Math.hypot(gx,gz);
      if(gap>(f.alert?1.7:.6)){
       const speed=f.alert?f.kind.speed:f.kind.walk,heading=angle(gx,gz),wet=riverDist(f.x,f.z);

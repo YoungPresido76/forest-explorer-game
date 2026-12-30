@@ -17,7 +17,7 @@ const HERD=[["stag",-34,-70,14],["deer",-30,-66,12],["deer",-39,-74,12],["deer",
 // Where each log lies: [from x, z, to x, z]
 const LOGS=[[-18.95,15.2,-18.95,16.8],[-18,14.15,-15.3,14.3],[-15.1,16.75,-17.15,18.15]];
 
-const HUNGRY=["cow","horse","dog"],FOOD=["Carrot","Loaf of Bread"];
+const GAME=["stag","deer"],HUNGRY=["cow","horse","dog"],FOOD=["Carrot","Loaf of Bread"];
 export function createWild(scene){
  const beasts=[],hearts=[];
  const heartMap=(()=>{const c=document.createElement("canvas");c.width=c.height=64;const g=c.getContext("2d");g.font="48px serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#ff6b7d";g.fillText("\u2665",32,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
@@ -61,6 +61,16 @@ export function createWild(scene){
     root.position.set(x,groundAt(x,z),z);root.rotation.y=Math.random()*6.283;beasts.push(b);
    }
   },
+ // Deer for the hunting task.
+  prey(x,z,reach=Infinity){let best=null,gap=reach;for(const b of beasts){if(!GAME.includes(b.id)||b.dead>0)continue;const g=Math.hypot(x-b.x,z-b.z);if(g<gap){gap=g;best=b;}}return best;},
+  // True when the blow brings it down. One is enough if it never saw you coming.
+  strike(b){
+   b.hp=(b.hp??2)-(b.mood==="flee"?1:2);
+   if(b.hp>0){b.mood="flee";b.clock=3;return false;}
+   b.dead=45;const a=b.actions.Death;b.mixer.stopAllAction();b.playing=null;
+   if(a){a.reset();a.setLoop(THREE.LoopOnce);a.clampWhenFinished=true;a.play();}else b.root.rotation.z=1.45;
+   return true;
+  },
   // Something to feed within reach?
   target(x,z,items,run){
    let beast=null,best=2.8;for(const b of beasts){if(!HUNGRY.includes(b.id))continue;const g=Math.hypot(x-b.x,z-b.z);if(g<best){best=g;beast=b;}}
@@ -71,7 +81,7 @@ export function createWild(scene){
      const s=new THREE.Sprite(new THREE.SpriteMaterial({map:heartMap,transparent:true,depthWrite:false,fog:false}));s.scale.setScalar(.5);s.position.set(beast.x,beast.root.position.y+beast.kind.size,beast.z);scene.add(s);hearts.push({s,life:3});
      run(food,beast.id);}};
   },
-  update(dt,player,time,{hour,hasFood}={}){
+  update(dt,player,time,{hour,hasFood,sneaking}={}){
    const night=windowGlow.opacity/.82;
    // Lit for the evening, raked out in the morning.
    const lit=hour>.68||hour<.29;
@@ -82,10 +92,14 @@ export function createWild(scene){
    light.intensity=lit&&Math.hypot(player.x-CAMP.x,player.z-CAMP.z)<40?2+9*night+Math.sin(time*13):0;
    for(const b of beasts){
     const dx=player.x-b.x,dz=player.z-b.z,d=Math.hypot(dx,dz);
-    b.root.visible=d<55;if(!b.root.visible)continue;
+    b.root.visible=d<55;
+    if(b.dead>0){b.dead-=dt;
+     if(b.dead<=0&&d>25){b.dead=0;b.hp=2;b.x=b.home.x;b.z=b.home.z;b.mixer.stopAllAction();b.playing=null;b.mood="Idle";b.clock=2;b.root.rotation.z=0;}
+     else{b.dead=Math.max(b.dead,.01);if(b.root.visible)b.mixer.update(dt);continue;}}
+    if(!b.root.visible)continue;
     b.clock-=dt;let anim=b.mood;b.fed=Math.max(0,(b.fed||0)-dt);
     const face=()=>{const a=Math.atan2(dx,dz);b.root.rotation.y+=Math.atan2(Math.sin(a-b.root.rotation.y),Math.cos(a-b.root.rotation.y))*Math.min(1,dt*6);};
-    if(b.kind.shy&&d<b.kind.shy){b.mood="flee";b.clock=1.6;}
+    if(b.kind.shy&&d<(sneaking?2.2:b.kind.shy)){b.mood="flee";b.clock=1.6;}
     if(b.mood==="flee"){anim="Gallop";step(b,Math.atan2(-dx,-dz),b.kind.run,dt);if(b.clock<=0){b.home={x:b.x,z:b.z};decide(b);}}
     else if(b.fed>0){anim=b.actions.Eating?"Eating":"Idle";face();}
     // Hungry beasts come to someone carrying food.
