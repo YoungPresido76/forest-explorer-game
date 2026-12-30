@@ -17,6 +17,8 @@ import { createWild } from "./wild.js";
 import { createGear, ITEMS } from "./gear.js";
 import { BEDS } from "./village.js";
 import { createLandscape } from "./landscape.js";
+import { createTimber } from "./timber.js";
+import { WOOD, woodStatus, fell } from "./tasks.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 const THREE_CDN="https://cdn.jsdelivr.net/npm/three@0.170.0/";
@@ -49,6 +51,7 @@ const waylight=createWaylight(scene),wild=createWild(scene);
 const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh(),
  trade:(who,done)=>shop.open(who,done),context:()=>({hour:sky.state.hour,wet:weather.state.rain>.3,hurt:combat.health<.5})});
 const shop=createShop({story,toast,consume:(use,item)=>{hands.drink();combat.heal(use==="eat"?.35:.1);toast(use==="eat"?`You eat the ${item.toLowerCase()}.`:"You drink the ale. Warmth spreads through you.");}});
+const timber=createTimber(scene);story.timber=(x,z)=>{const t=timber.next(x,z,story.state.wood?.felled||[]);return t&&{x:t.x,z:t.z};};
 const gear=createGear(scene,story);
 const combat=createCombat(scene,{toast,reward:(g,dead,loot)=>story.kill(g,dead,loot),damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
 function attack(){
@@ -105,6 +108,8 @@ function nearbyWork(){
  const x=player.x,z=player.z,door=village?.doorAt(x,z);if(door?.shut)return door;
  const person=story.target(x,z);if(person)return person;
  if(Math.hypot(x+64.8,z-56.2)<2&&story.count("Carrot")<6)return {kind:"open",label:"Take",name:"Carrots",x:-64.8,y:groundAt(-64.8,56.2)+1.2,z:56.2,run:()=>{story.give("Carrot",3);toast("You take three carrots.");}};
+ const work=woodStatus(story.state),tree=work.state==="working"&&timber.next(x,z,story.state.wood.felled);
+ if(tree&&Math.hypot(x-tree.x,z-tree.z)<2.2)return {kind:"open",label:"Chop",name:"Marked tree",x:tree.x,y:tree.y+2.4,z:tree.z,run:()=>{if(!timber.chop(tree))return;if(fell(story.state,tree.id)){story.commit();toast(`Tree felled. ${story.state.wood.felled.length} of ${WOOD.need}.`,true);}}};
  const beast=wild.target(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);});
  return beast||village?.windowAt(x,z)||door||story.knock(village?.knockAt(x,z))||null;
 }
@@ -259,7 +264,7 @@ function updatePlayer(dt){
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
  wild.update(dt,player,time.value,{hour:sky.state.hour,hasFood:story.count("Carrot")+story.count("Loaf of Bread")>0});
- story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});
+ story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);
  if(combat.update(dt,player,hero?.def.kind||hero?.def.id).respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=nearbyWork();
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});

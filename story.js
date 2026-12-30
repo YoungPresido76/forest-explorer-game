@@ -9,6 +9,7 @@ import { GOODS } from "./shop.js";
 import { ITEMS } from "./gear.js";
 import { isNight } from "./villagers.js";
 
+import { woodStatus, woodTalk, woodObjective } from "./tasks.js";
 const KEY="forest-save";
 function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
@@ -58,11 +59,12 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   get talking(){return !!talking;},
   get speaker(){return talking;},
   get state(){return save;},
+  commit,
   get people(){return people;},
   get chests(){return chests;},
   stones:STONES,
   // Elder Maren and Borin have a mark over them when they have something for you.
-  hasNews:name=>name==="Elder Maren"?save.stage===0||save.stage===2:name==="Borin the Smith"?save.bounty===0||(save.bounty===1&&save.kills>=5):false,
+  hasNews:name=>name==="Cobb"?["none","ready"].includes(woodStatus(save).state):name==="Elder Maren"?save.stage===0||save.stage===2:name==="Borin the Smith"?save.bounty===0||(save.bounty===1&&save.kills>=5):false,
   // Every open task, the first one being the one the trail leads to.
   objectives(x,z){
    const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p.x,z:p.z};},list=[];
@@ -72,6 +74,7 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
    else if(save.stage===2)list.push({id:"stones",title:"Return to Elder Maren",detail:"All four stones still stand.",...at("Elder Maren")});
    if(save.bounty===1)list.push(save.kills<5?{id:"bounty",title:"Thin the marsh dead",detail:`${save.kills} of 5 walking dead`,x:84,z:-20}:{id:"bounty",title:"Return to Borin",detail:"Five of the dead are down.",...at("Borin the Smith")});
    else if(save.bounty===0&&save.stage>0)list.push({id:"bounty",title:"Borin has work",detail:"The smith waits by his forge.",...at("Borin the Smith")});
+   const wood=woodObjective(save,at("Cobb"),this.timber?.(x,z));if(wood)list.unshift(wood);
    return list;
   },
   finished:()=>[save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
@@ -109,7 +112,7 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   target(x,z){
    const near=(list,r)=>list.find(o=>Math.hypot(x-o.x,z-o.z)<r);
    const person=near(people,2.8);if(person)return {kind:"talk",label:"Talk",name:person.name,x:person.x,y:person.root.position.y+2.5,z:person.z,run:()=>{
-    const now=context(),quest=person.talk(),{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
+    const now=context(),quest=person.name==="Cobb"?woodTalk(save):person.talk(),{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
     talking=person;converse(person.name,lines,()=>{done?.();commit();
      // Traders open their counter after a word, but not from their beds.
      if(!quest&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}};
