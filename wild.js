@@ -63,6 +63,7 @@ export function createWild(scene){
   },
  // Deer for the hunting task.
   prey(x,z,reach=Infinity){let best=null,gap=reach;for(const b of beasts){if(!GAME.includes(b.id)||b.dead>0)continue;const g=Math.hypot(x-b.x,z-b.z);if(g<gap){gap=g;best=b;}}return best;},
+  get deer(){return beasts.filter(b=>GAME.includes(b.id)&&!(b.dead>0)&&b.root.visible);},
   // True when the blow brings it down. One is enough if it never saw you coming.
   strike(b){
    b.hp=(b.hp??2)-(b.mood==="flee"?1:2);

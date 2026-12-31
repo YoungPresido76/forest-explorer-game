@@ -1,0 +1,75 @@
+/* Version 3 look: the app's glass, orange accent and springy motion over the game's own type. */
+:root{--night:#0c0c12;--stone:#22222e;--bone:#f5f5f8;--fade:#a5a5b4;--ward:#3ecf8e;--ember:#ff4f4f;--gilt:#ff9a3c;--accent:#ff6b00;--cut:none;--edge:rgba(255,255,255,.14);--spring:cubic-bezier(.3,1.25,.4,1);
+ --glass:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07)),rgba(24,24,34,.62);--shine:inset 0 1px 1px rgba(255,255,255,.3),inset 0 0 0 .5px var(--edge),0 10px 30px rgba(0,0,0,.4)}
+.round,#objective,#coords,#pick,#toast,.tag span,.joystick,#chat,.counter{background:var(--glass);border:0;box-shadow:var(--shine);backdrop-filter:blur(10px) saturate(180%);-webkit-backdrop-filter:blur(10px) saturate(180%)}
+.round{transition:scale .3s var(--spring)}.round:active{scale:.9}
+#objective{border-radius:22px;padding:10px 14px;text-shadow:none}
+#objective small{color:var(--gilt)}
+#coords{position:absolute;left:10px;top:calc(var(--top) + 170px);border-radius:20px;padding:6px 12px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.joystick::before{display:none}
+.stick{clip-path:none;border-radius:50%;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+#actBtn{box-shadow:var(--shine);--c:var(--accent)}
+#actBtn[data-mode=talk],#actBtn[data-mode=open],#actBtn[data-mode=inspect]{--c:var(--gilt)}
+#crouchBtn[aria-pressed=true],#lieBtn[aria-pressed=true]{background:var(--accent);color:#fff}
+#toast{border-radius:22px}
+.tag span{border-radius:20px}
+
+/* crosshair */
+#cross{position:absolute;left:50%;top:45%;width:26px;height:26px;margin:-13px;border-radius:50%;border:1.5px solid #ffffff80;transition:scale .3s var(--spring),border-color .2s}
+#cross::after{content:"";position:absolute;inset:10px;border-radius:50%;background:#fff}
+#cross.on{border-color:var(--accent);border-width:2.5px;scale:1.35}
+#pick{position:absolute;left:50%;top:calc(45% + 26px);translate:-50% 0;border-radius:20px;padding:8px 14px;font-weight:700;font-size:13px;white-space:nowrap}
+
+.center-reticle{display:none!important}
+
+/* chat */
+#chatBtn{position:absolute;right:10px;top:calc(var(--top) + 90px)}
+#chatBtn small{position:absolute;right:-2px;top:-2px;min-width:19px;line-height:19px;border-radius:10px;background:var(--accent);font-size:11px;font-weight:700}
+#chat{position:fixed;left:8px;right:8px;bottom:8px;z-index:9;max-width:520px;margin:auto;max-height:72%;display:flex;flex-direction:column;gap:8px;border-radius:30px;padding:14px 14px var(--bottom)}
+.chatting #moveZone,.chatting .actions{display:none}
+#chat header{display:flex;align-items:center;gap:10px}
+#chat h2{margin:0}#chat header small{flex:1;color:var(--fade)}
+#chat .x{font-size:26px;width:36px;height:36px}
+#chat .peers{max-height:96px;overflow:auto;touch-action:pan-y}
+.peer{display:flex;gap:8px;margin-bottom:6px}
+.peer .find{flex:1;text-align:left}
+.peer button,#chat .quick button,#chat .share,.msg .at{border-radius:20px;background:#ffffff14;padding:7px 12px;font-size:12px;font-weight:700}
+#chat .log{flex:1;min-height:90px;overflow:auto;touch-action:pan-y;user-select:text;-webkit-user-select:text}
+.msg{padding:6px 0;overflow-wrap:anywhere}.msg b{display:block;font-size:12px;color:var(--gilt)}
+.msg.me{border-left:3px solid var(--accent);padding-left:9px}.msg .at{display:block;margin-top:5px}
+#chat .quick{display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;flex:none}#chat .quick button{flex:none}
+#chat form{display:flex;gap:8px}
+#chat input{flex:1;min-width:0;border-radius:24px;border:1px solid var(--edge);background:#00000055;color:var(--bone);padding:11px 16px;font:inherit;user-select:text;-webkit-user-select:text}
+#chat .send{border-radius:24px;background:var(--accent);color:#fff;padding:0 18px;font-weight:700}
+
+/* codex, inventory and atlas */
+#codex{background:radial-gradient(120% 60% at 50% 0,#3a2418,var(--night) 65%)}
+.pane{animation:up3 .4s var(--spring)}@keyframes up3{from{opacity:0;transform:translateY(12px)}}
+#codex nav{margin:0 10px var(--bottom);padding:5px;border:0;border-radius:32px;background:var(--glass);box-shadow:var(--shine)}
+#codex nav button{border-radius:28px;transition:background .3s,color .3s}
+#codex nav button[aria-current=true]{background:#ffffff1c;color:var(--accent)}
+.task,.row,.hero,.trade{border-radius:20px;border:0;background:#ffffff0f;padding:13px 14px;margin-bottom:8px}
+.task[aria-pressed=true],.hero[aria-pressed=true]{background:#ff6b0026;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.task[aria-pressed=true] em{color:var(--gilt)}
+#dialogueNext,.primary,.quiet,.counter button{border-radius:24px}
+.primary,.counter .leave{background:var(--accent);color:#fff}
+.counter{border-radius:30px 30px 0 0}
+#worn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+#worn div{border-radius:18px;background:#ff6b0022;padding:8px 10px;font-size:12px;font-weight:700}
+#worn small{display:block;color:var(--fade);font-weight:500}
+#filters{display:flex;gap:6px;margin-bottom:10px}
+#filters button{flex:1;border-radius:20px;background:#ffffff10;padding:8px 0;font-size:12px;font-weight:700}
+#filters button[aria-pressed=true]{background:var(--bone);color:var(--night)}
+#bag{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slot{position:relative;width:auto;height:auto;margin:0;aspect-ratio:1;border:0;border-radius:22px;background:#ffffff10;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:scale .25s var(--spring)}
+.slot:active{scale:.94}
+.slot svg{width:34px;height:34px}
+.slot span{font-size:11px;line-height:1.2;text-align:center}
+.slot small{right:6px;top:6px;bottom:auto;background:var(--bone)}
+.slot[aria-pressed=true]{background:#ff6b0033;color:var(--bone);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.slot.worn{box-shadow:inset 0 0 0 2px var(--ward)}
+#detail{position:sticky;bottom:-24px;margin-top:12px;border-radius:24px;padding:12px 16px 14px;background:#1a1a25f2;box-shadow:var(--shine);text-align:center}
+#detail h2{margin:0}
+#atlasMap{border:0;border-radius:26px;box-shadow:var(--shine)}
+#atlasInfo{display:flex;justify-content:space-between;gap:8px;margin:10px 0;font-weight:700;font-variant-numeric:tabular-nums}
+@media (orientation:landscape) and (max-height:520px){#coords{top:calc(var(--top) + 140px)}#chat{max-height:96%}#bag{grid-template-columns:repeat(5,minmax(0,1fr))}}

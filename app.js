@@ -19,6 +19,8 @@ import { BEDS } from "./village.js";
 import { createLandscape } from "./landscape.js";
 import { createTimber } from "./timber.js";
 import { TASKS, status, progress, takeTool } from "./tasks.js";
+import { createAim } from "./aim.js";
+import { createChat } from "./chat.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
 const THREE_CDN="https://cdn.jsdelivr.net/npm/three@0.170.0/";
@@ -277,6 +279,7 @@ function updatePlayer(dt){
  if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){player.set(-43,0,37);yaw=0;facing=Math.PI;toast("You wake in Hollowmere.");story.fall();}action=nearbyWork();
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
+ aim.update(player);
  waylight(dt,player,ui.goal,ui.waylight);
  grass(player,dt);air(player,sky.state.night);sound.update(player,dt,weather.state,sky.state.night,!!village?.insideHouse(player.x,player.z));
 }
@@ -302,8 +305,23 @@ async function loadForest(){try{manifest=await getManifest();// The grown heroes
  }catch(e){console.error(e);toast(e.message||"The world could not load. Check your connection and reopen the game.");}
  document.body.classList.remove("loading");}
 const ui=createUI({story,combat,poi,onUse:consume,onView:toggleView,
+ peers:()=>chat.peers,
  heroes:{list:()=>heroList,current:()=>hero?.def.id},
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
+const chat=createChat({toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
+// Everything the crosshair can pick out.
+function targets(){
+ const list=story.people.map(p=>({name:p.name,x:p.x,y:p.root.position.y+1.2,z:p.z}));
+ for(const c of story.chests)if(!c.open)list.push({name:"Chest",x:c.x,y:c.y+.5,z:c.z});
+ if(status(story.state,"wood").state==="working")for(const t of timber.standing(story.state.wood.felled))list.push({name:"Marked tree",x:t.x,y:t.y+1.5,z:t.z});
+ for(const b of wild.deer)list.push({name:"Deer",x:b.x,y:b.root.position.y+b.kind.size*.6,z:b.z});
+ return list;
+}
+// In reach it is used; further off, the trail leads you to it.
+const aim=createAim({camera,canvas:renderer.domElement,list:targets,use:t=>{
+ if(story.talking)return;
+ if(action&&Math.hypot(action.x-t.x,action.z-t.z)<1.5)return explore();
+ ui.waymark(t.x,t.z);ui.toast(`${t.name} is out of reach. Trail set.`);}});
 loadForest();
 
 $("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]).filter(h=>h.kind),...(m.villagers||[]),...(m.enemies||[]),...(m.animals||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
@@ -311,5 +329,6 @@ if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWork
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
  // The world holds still while the codex is open.
+ const region=zoneAt(player.x,player.z);chat.update(player.x,player.z,{id:region.id,label:region.name.toLowerCase().replace(/(^|\s)\w/g,c=>c.toUpperCase())});
  if(ui.open)return;updatePlayer(dt);renderer.render(scene,camera);}animate();
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});

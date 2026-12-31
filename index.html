@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#141a2a"><title>Forest Explorer</title><link rel="manifest" href="./site.webmanifest"><link rel="stylesheet" href="./style.css">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#141a2a"><title>Forest Explorer</title><link rel="manifest" href="./site.webmanifest"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./v3.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
 <body class="loading"><div id="game"></div>
 <div id="hurt"></div><div id="pins"></div><div class="center-reticle"></div>
 <div id="hud">
  <div class="compass"><canvas id="dial" role="button" tabindex="0"></canvas><span id="healthText"></span></div>
  <button id="objective"><small id="placeName"></small><b id="goalTitle"></b><span id="goalDetail"></span><em id="goalDist"></em></button>
+ <div id="coords"></div>
  <button id="codexBtn" class="round" aria-label="Open codex"></button>
  <div id="moveZone"><div class="joystick" id="joystick"><div class="stick" id="stick"></div></div></div>
  <div class="actions">
@@ -34,11 +35,11 @@
  </div>
  <div class="pane" data-pane="satchel" hidden>
   <p id="purse"></p>
-  <div id="ring"><div id="heart"></div></div>
-  <h2 id="itemName"></h2><p id="itemText"></p><button id="useItem" class="primary">Drink</button>
+  <div id="worn"></div><div id="filters"></div><div id="bag"></div>
+  <div id="detail"><h2 id="itemName"></h2><p id="itemText"></p><button id="useItem" class="primary">Drink</button></div>
  </div>
  <div class="pane" data-pane="atlas" hidden>
-  <canvas id="atlasMap"></canvas><p class="note">Tap the atlas to set a waymark. A trail of light will lead you there.</p><button id="clearMark" class="quiet">Remove waymark</button>
+  <canvas id="atlasMap"></canvas><div id="atlasInfo"><span id="atlasYou"></span><span id="atlasTap"></span></div><p class="note">Tap the atlas to set a waymark. A trail of light will lead you there.</p><button id="clearMark" class="quiet">Remove waymark</button>
  </div>
  <div class="pane" data-pane="heroes" hidden><div id="roster"></div></div>
  <div class="pane" data-pane="settings" hidden>
@@ -50,7 +51,7 @@
   <h2>Play offline</h2><p id="downloadStatus">Save the world in this browser to play without a connection.</p>
   <div class="progress-track"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressLabel">Not downloaded</span><span id="progressPercent">0%</span></div>
   <button id="startDownload" class="primary">Download map</button>
-  <p class="note">Prototype 20: Hands On</p>
+  <p class="note">Prototype 21: Version 3</p>
  </div>
  <nav><button data-tab="journey"></button><button data-tab="satchel"></button><button data-tab="atlas"></button><button data-tab="heroes"></button><button data-tab="settings"></button></nav>
 </section>
