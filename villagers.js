@@ -24,8 +24,8 @@ const DAY={
   evening:{door:INN,seat:"innBorin",drinks:true},
   home:{door:[-57,41],seat:"borin"}},
  "Ilsa the Innkeeper":{
-  stops:[{at:[-42.8,32],face:0,act:"Idle",secs:10},{at:[-46.8,39.6],face:-2.2,act:"Interact",secs:16},{door:INN,via:[[-42.9,29],[-42.9,23.6]],at:[-46.4,23.4],face:Math.PI,act:"Interact",secs:12},{at:[-42,35.3],face:.9,act:"PickUp",secs:6}],
-  evening:{door:INN,via:[[-42.9,29],[-42.9,23.6]],at:[-46.4,23.4],face:0,act:"Interact"},
+  stops:[{at:[-42.8,32],face:0,act:"Idle",secs:10},{at:[-46.8,39.6],face:-2.2,act:"Interact",secs:16},{door:INN,via:[[-45,29.5],[-42,25.5],[-42,22.6]],at:[-45,22.6],face:0,act:"Interact",secs:12},{at:[-42,35.3],face:.9,act:"PickUp",secs:6}],
+  evening:{door:INN,via:[[-45,29.5],[-42,25.5],[-42,22.6]],at:[-45,22.6],face:0,act:"Interact"},
   home:{door:INN,seat:"ilsa"}},
  "Tam":{
   stops:[{at:[-48.4,44],face:-HALF,act:"Idle",secs:9},{at:[-38.8,44],face:-HALF,act:"Interact",secs:10},{at:[-38.6,37],face:.6,act:"PickUp",secs:8},{at:[-45.8,38],face:0,act:"Cheer",secs:5}],

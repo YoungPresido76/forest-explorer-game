@@ -71,6 +71,7 @@ const combat=createCombat(scene,{toast,reward:(g,dead,loot,foe)=>{story.kill(g,d
  if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
 function attack(){
  if(story.talking||!hero)return;
+ getUp();
  if(stance==="lie")setStance("lie");
  const own=hero.def.kind||hero.def.id,kind=story.worn().weapon==="Own Weapon"?own:"rogue";
  const dir=combat.attack(kind,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
@@ -122,6 +123,7 @@ $("#actBtn").addEventListener("keydown",e=>{if(e.code==="Enter")act();});
 function nearbyWork(){
  const x=player.x,z=player.z,door=village?.doorAt(x,z);if(door?.shut)return door;
  const person=story.target(x,z);if(person)return person;
+ if(resting)return {kind:"open",swing:true,label:resting.kind==="sleep"?"Wake":"Stand",name:"Resting",x,y:player.y+2,z,run:getUp};
  if(!LAKE&&Math.hypot(x+64.8,z-56.2)<2&&story.count("Carrot")<6)return {kind:"open",label:"Take",name:"Carrots",x:-64.8,y:groundAt(-64.8,56.2)+1.2,z:56.2,run:()=>{story.give("Carrot",3);toast("You take three carrots.");}};
  const axing=status(story.state,"wood").state==="working"&&timber.next(x,z,story.state.wood.felled);
  if(axing&&Math.hypot(x-axing.x,z-axing.z)<2.2)return {kind:"open",swing:true,label:"Chop",name:"Marked tree",x:axing.x,y:axing.y+2.4,z:axing.z,run:()=>{
@@ -139,7 +141,7 @@ function nearbyWork(){
   if(run.bucket&&Math.hypot(x-TROUGH.x,z-TROUGH.z)<2.6)return {kind:"open",label:"Pour",name:"Trough",x:TROUGH.x,y:groundAt(TROUGH.x,TROUGH.z)+1.4,z:TROUGH.z,run:()=>{run.bucket=false;if(progress(story.state,"water",Date.now())){story.commit();toast(`Poured. ${run.felled.length} of ${TASKS.water.need}.`,true);}}};}
  const work=LAKE&&lakeWork(x,z);if(work)return work;
  const beast=wild.target(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);});
- return beast||village?.windowAt(x,z)||door||story.knock(village?.knockAt(x,z))||null;
+ return beast||furniture(x,z)||village?.windowAt(x,z)||door||story.knock(village?.knockAt(x,z))||null;
 }
 // Fishing, mining and lighting at Crystal Lake.
 let cast=null;
@@ -185,16 +187,42 @@ const hands=createFirstPerson();
 const heroes=new Map();let heroList=[],heroIndex=0,hero=null;
 
 function setViewLabel(){$("#viewBtn").textContent=firstPerson?"First person":"Third person";}
-function toggleView(){firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
+// Stepping indoors looks through your own eyes; stepping out puts the view back.
+let autoFirst=false,wasInside=false;
+function doorway(inside){
+ if(!!inside===wasInside)return;wasInside=!!inside;
+ if(wasInside&&!firstPerson){firstPerson=autoFirst=true;pitch=0;facing=yaw+Math.PI;}
+ else if(!wasInside&&autoFirst){firstPerson=autoFirst=false;pitch=0;}
+ setViewLabel();
+}
+// Sitting on something, or asleep in a bed.
+let resting=null;
+function sitOn(seat){stance="stand";bed=null;resting={kind:"sit",seat};yaw=seat.face+Math.PI;facing=seat.face;pitch=-.1;}
+function sleepIn(b){resting={kind:"sleep",bed:b,since:performance.now()};stance="lie";bed=b;pitch=.3;$("#sleep").hidden=false;$("#sleep span").textContent="Push the stick to get up.";}
+function getUp(){if(!resting)return;if(resting.kind==="sleep"){stance="stand";bed=null;pitch=0;$("#sleep").hidden=true;}resting=null;}
+const LORE=["An old ledger: five villages, one road between them, and tolls long unpaid.","A traveller's note: the Deep Hollow is not to be walked alone.","A faded map shows rivers running from the Thornwood hills to the Sunken Altar.","Recipes, mostly. One stew is underlined twice."];
+// What the furniture beside you offers.
+function furniture(x,z){
+ if(!village)return null;const house=village.insideHouse(x,z);
+ const taken=(o,r)=>story.people.some(p=>(p.sit>.5||p.asleep)&&Math.hypot(p.root.position.x-o.x,p.root.position.z-o.z)<r);
+ let best=null,gap=9;
+ const near=(list,reach,make,busy)=>{for(const o of list){const g=Math.hypot(x-o.x,z-o.z);if(g<reach&&g<gap&&village.insideHouse(o.x,o.z)===house&&!(busy&&taken(o,busy))){gap=g;best=make(o);}}};
+ const at=(o,label,name,run)=>({kind:"open",swing:true,label,name,x:o.x,y:groundAt(o.x,o.z)+1.5,z:o.z,run});
+ near(village.beds,2,b=>at(b,"Sleep","Bed",()=>sleepIn(b)),1.2);
+ near(village.seats,1.6,s=>at(s,"Sit",s.name,()=>sitOn(s)),.6);
+ near(village.reads,1.6,r=>at(r,"Read","Bookcase",()=>toast(LORE[Math.floor(Math.random()*LORE.length)],true)));
+ return best;
+}
+function toggleView(){autoFirst=false;firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
 // Standing, crouching or lying down. Jumping gets you up first.
 let stance="stand",bed=null;
 function setStance(next){
- if(story.talking||combat.down||lift>0)return;stance=stance===next?"stand":next;bed=null;
+ if(story.talking||combat.down||lift>0)return;if(resting)return getUp();stance=stance===next?"stand":next;bed=null;
  // Lie on a bed if one is within reach.
  if(stance==="lie")bed=Object.values(BEDS).find(b=>Math.hypot(player.x-b.x,player.z-b.z)<2.2)||null;
  $("#crouchBtn").setAttribute("aria-pressed",stance==="crouch");$("#lieBtn").setAttribute("aria-pressed",stance==="lie");
 }
-function jump(){if(stance!=="stand")return setStance(stance);if(!story.talking&&!combat.down&&lift<=0)velY=7;}
+function jump(){if(resting)return getUp();if(stance!=="stand")return setStance(stance);if(!story.talking&&!combat.down&&lift<=0)velY=7;}
 $("#crouchBtn").addEventListener("pointerdown",()=>setStance("crouch"));
 $("#lieBtn").addEventListener("pointerdown",()=>setStance("lie"));
 setViewLabel();
@@ -209,7 +237,7 @@ function loadHero(def){
   root.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
   root.scale.setScalar(def.scale||.8);root.getObjectByName("Sword")?.scale.multiplyScalar(.8);
   const mixer=new THREE.AnimationMixer(root),actions={};
-  for(const name of ["Idle","Walking_A","Running_A","Jump_Idle","Crouch","Crouch_Walk"]){const clip=THREE.AnimationClip.findByName(gltf.animations,name);if(clip)actions[name]=mixer.clipAction(clip);}
+  for(const name of ["Idle","Walking_A","Running_A","Jump_Idle","Crouch","Crouch_Walk","Sit_Chair_Idle"]){const clip=THREE.AnimationClip.findByName(gltf.animations,name);if(clip)actions[name]=mixer.clipAction(clip);}
   const death=THREE.AnimationClip.findByName(gltf.animations,"Death_A");if(death){actions.Death_A=mixer.clipAction(death);actions.Death_A.setLoop(THREE.LoopOnce);actions.Death_A.clampWhenFinished=true;}
   const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip)||THREE.AnimationClip.findByName(gltf.animations,def.attack);if(hit)actions.attack=mixer.clipAction(hit);
   actions.Idle?.play();
@@ -242,6 +270,11 @@ function updatePlayer(dt){
  const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
  const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));
+ if(resting){if(move.length()>.3||combat.down)getUp();else move.set(0,0,0);}
+ if(resting?.kind==="sleep"){
+  combat.heal(dt*.06);
+  if(performance.now()-resting.since>6000&&sky.morning())$("#sleep span").textContent="Morning. Push the stick to get up.";
+ }
  // Pushing the stick while lying down gets you up.
  if(stance==="lie"&&move.length()>.3)setStance("lie");if(combat.down&&stance!=="stand"){stance="stand";bed=null;}if(story.talking||combat.down||stance==="lie")move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
  // A small joystick push (or Shift) walks, a full push runs.
@@ -264,6 +297,7 @@ function updatePlayer(dt){
   facing+=Math.atan2(Math.sin(target-facing),Math.cos(target-facing))*Math.min(1,dt*14);
  }
  if(firstPerson)facing=yaw+Math.PI;
+ doorway(village?.insideHouse(player.x,player.z));
  // In first person the body sits a little behind your eyes, so you look down on your own legs.
  avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=true;
  if(firstPerson){avatar.position.x+=Math.sin(yaw)*.22;avatar.position.z+=Math.cos(yaw)*.22;}
@@ -278,12 +312,19 @@ function updatePlayer(dt){
   // Rest mends you, slowly.
   combat.heal(dt*(bed?.03:.012));
  }
- animateHero(combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":lying?"Idle":stance==="crouch"?(moving?"Crouch_Walk":"Crouch"):!moving?"Idle":walking?"Walking_A":"Running_A",lying?dt*.4:dt);
+ const seat=resting?.kind==="sit"?resting.seat:null;
+ if(seat){avatar.position.set(seat.x,player.y,seat.z);avatar.rotation.y=seat.face;}
+ animateHero(seat?(hero?.actions.Sit_Chair_Idle?"Sit_Chair_Idle":"Crouch"):combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":lying?"Idle":stance==="crouch"?(moving?"Crouch_Walk":"Crouch"):!moving?"Idle":walking?"Walking_A":"Running_A", lying?dt*.4:dt);
+ if(seat){
+  // Settle the hips onto the seat.
+  const hips=hero?.root.getObjectByName("pelvis")||hero?.root.getObjectByName("hips");
+  if(hips){avatar.updateMatrixWorld(true);const off=hips.getWorldPosition(new THREE.Vector3()).sub(avatar.position);avatar.position.set(seat.x-off.x,seat.y+.13-off.y,seat.z-off.z);}
+ }
 
  camera.rotation.order="YXZ";
  const inside=village?.insideHouse(player.x,player.z);
  village?.update(player.x,player.z,dt,inside,firstPerson,story.people);
- if(firstPerson){camera.position.set(lying&&bed?bed.x+bed.hx*.75:player.x,player.y+eye+(lying?rest:0),lying&&bed?bed.z+bed.hz*.75:player.z);camera.rotation.set(pitch,yaw,0);}
+ if(firstPerson){camera.position.set(lying&&bed?bed.x+bed.hx*.75:player.x,player.y+eye+(lying?rest:0),lying&&bed?bed.z+bed.hz*.75:player.z);if(seat)camera.position.set(seat.x,seat.y+.8,seat.z);camera.rotation.set(pitch,yaw,0);}
  else{
   // Indoors the camera looks down from above the walls.
   const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22))-Math.max(0,5.6-camDist)*.2;
@@ -320,7 +361,7 @@ function updatePlayer(dt){
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
  wild.update(dt,player,time.value,{hour:sky.state.hour,hasFood:story.count("Carrot")+story.count("Loaf of Bread")>0,sneaking:stance!=="stand"});
  story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Mossy Gate.");story.fall();}action=nearbyWork();
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Mossy Gate.");story.fall();}action=nearbyWork();
  camera.updateMatrixWorld();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  aim.update(player);

@@ -5,7 +5,17 @@ import { addBox } from "./world.js";
 export const VILLAGE={x:-45,z:40};
 // rot = quarter turns; the door faces +z when rot is 0.
 export const HOUSES=[
- {name:"THE HOLLOW INN",x:-45,z:26,w:6,d:8,rot:0,wall:"Plaster",chimney:true,items:[["Table_Large",-.6,-.4],["Bench",-.6,.5],["Bench",-.6,-1.3],["Mug",-1,-.4,.81],["Table_Plate",0,-.4,.81],["CandleStick_Triple",-.5,-.3,.81],["Barrel",2.3,-3.2],["Barrel_Apples",1.5,-3.3],["Cabinet",-1.6,-3.6],["Stool",1.9,.8],["Cauldron",2.2,-1.8]],candles:[["CandleStick_Triple",2.3,-3.2,"Barrel"]],lanterns:[[-1,-4],[1,-4]]},
+ {name:"THE HOLLOW INN",x:-45,z:26,w:10,d:10,rot:0,wall:"Plaster",chimney:true,items:[
+  // The counter, with stools before it and the stores behind.
+  ["Table_Large",-1.2,-2.2],["Table_Large",1.2,-2.2],["Mug",-1,-2.2,.81],["Mug",.6,-2.2,.81],["CandleStick_Triple",1.6,-2.2,.81],["Stool",-2,-1.1],["Stool",-.4,-1.1],["Stool",1.2,-1.1],
+  ["Barrel",4.2,-4.3],["Barrel",3.3,-4.3],["Barrel_Apples",2.3,-4.3],["Cabinet",-3.6,-4.5],["Cauldron",4,-2.4],
+  // Two long tables for company.
+  ["Table_Large",-3,1],["Bench",-3,1.9],["Bench",-3,.1],["Table_Plate",-3,1,.81],["Mug",-3.5,1,.81],
+  ["Table_Large",3.2,1.8],["Bench",3.2,2.7],["Bench",3.2,.9],["CandleStick_Triple",3.2,1.8,.81]],lanterns:[[-3,-5],[0,-5],[3,-5]]},
+ {name:"TRAVELLERS' LONGHOUSE",x:-30,z:22,w:8,d:12,rot:0,wall:"Plaster",chimney:true,items:[
+  ["Bed_Twin1",-3,-4.6],["Bed_Twin1",-3,-1.8],["Bed_Twin1",-3,1],["Bed_Twin1",3,-4.6],["Bed_Twin1",3,-1.8],["Bed_Twin1",3,1],
+  ["Nightstand_Shelf",-1.6,-5.4],["Nightstand_Shelf",1.6,-5.4],["Bookcase_2",0,-5.6],
+  ["Table_Large",-2.2,3.8],["Bench",-2.2,4.7],["Bench",-2.2,2.9],["CandleStick_Triple",-2.2,3.8,.81],["Chair_1",3,3.6,0,-1.57],["Cauldron",3.2,5]],lanterns:[[-2,-6],[2,-6]]},
  {name:"THE SMITHY",x:-61,z:42,w:4,d:6,rot:1,wall:"UnevenBrick",chimney:true,items:[["Anvil_Log",-.7,-.6],["Workbench",0,-2.4],["WeaponStand",1.2,.2,0,-1.57],["Barrel",-1.4,-2.3],["Bag",1.4,-2.3],["Stool",-.2,.8]],candles:[["CandleStick_Triple",.3,-2.4,"Workbench"]],lanterns:[[0,-3]]},
  {name:"WEAVER'S COTTAGE",x:-29,z:42,w:4,d:4,rot:3,wall:"Plaster",items:[["Bed_Twin1",-.8,-.5],["Nightstand_Shelf",.4,-1.6],["Chest_Wood",1.2,.3,0,-1.57],["Stool",.9,-.9]],candles:[["CandleStick_Triple",.4,-1.6,"Nightstand_Shelf"]],lanterns:[[1,-2]]},
  {name:"ELDER'S HOUSE",x:-45,z:57,w:6,d:6,rot:2,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-1.8,-1.6],["Bookcase_2",.8,-2.6],["Table_Large",1.2,.2,0,1.57],["Chair_1",.2,.2,0,1.57],["CandleStick_Triple",1.2,.2,.81],["Chest_Wood",-2.3,1.2,0,1.57]],lanterns:[[-1,-3],[2,-3]]},
@@ -25,7 +35,7 @@ export const SEATS={},BEDS={};
 export const CAMP={x:-17,z:16};
 const CAMP_SEATS=[["camp1",-18.8,16],["camp2",-17.45,14.3],["camp3",-15.9,14.35],["camp4",-15.4,17.1],["camp5",-16.7,17.85]];
 const HALF=Math.PI/2;
-const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-45.6,26.5,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-46.4,24.7,0],innTam:["Bench",-44.8,24.7,0],bench:["Bench",-42.6,45.5,-HALF]};
+const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-47.8,27.9,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-48.5,26.1,0],innTam:["Bench",-47.5,26.1,0],bench:["Bench",-42.6,45.5,-HALF]};
 // The warm panes behind every window; the sky fades them in at night.
 export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
 
@@ -59,8 +69,11 @@ export function buildVillage(scene,models,heightAt){
   side(W,u=>[u,D],0,true);side(W,u=>[u,-D],Math.PI,false);side(D,u=>[W,u],Math.PI/2,false);side(D,u=>[-W,u],-Math.PI/2,false);
   for(const sx of[-1,1])for(const sz of[-1,1])at("Corner_Exterior_Wood",sx*W,0,sz*D);
   for(let i=0;i<W;i++)for(let j=0;j<D;j++)at(h.wall==="Plaster"?"Floor_WoodLight":"Floor_UnevenBrick",-W+1+i*2,.05,-D+1+j*2);
-  at(`Roof_RoundTiles_${h.w}x${h.d}`,0,3,0,0,roofs);
-  at(`Roof_Front_Brick${h.w}`,0,3,D,0,roofs);at(`Roof_Front_Brick${h.w}`,0,3,-D,Math.PI,roofs);
+  // The kit's largest roof is 6x8, so bigger buildings stretch it.
+  const fits=models[`Roof_RoundTiles_${h.w}x${h.d}`],rw=fits?h.w:6,rd=fits?h.d:8,fw=models[`Roof_Front_Brick${h.w}`]?h.w:6;
+  const roofAt=(id,z,ry,sx,sz)=>put(roofs,id,base.clone().multiply(M(0,3,z,ry)).multiply(new THREE.Matrix4().makeScale(sx,1,sz)));
+  roofAt(`Roof_RoundTiles_${rw}x${rd}`,0,0,h.w/rw,h.d/rd);
+  roofAt(`Roof_Front_Brick${fw}`,D,0,h.w/fw,1);roofAt(`Roof_Front_Brick${fw}`,-D,Math.PI,h.w/fw,1);
   if(h.chimney)at("Prop_Chimney",W-1.2,3.6,-D+1.5,0,roofs);
   for(const [id,x,z,y=0,ry=0] of h.items){
    if(id==="Chest_Wood"){chests.push({id:h.name,matrix:base.clone().multiply(M(x,.07,z,ry))});continue;}
@@ -87,16 +100,26 @@ export function buildVillage(scene,models,heightAt){
  // The travellers sit on fallen logs round their fire, so there is nothing to tidy away.
  for(const [key,x,z] of CAMP_SEATS)SEATS[key]={x,z,y:heightAt(x,z)+.44,face:Math.atan2(CAMP.x-x,CAMP.z-z)};
  // Beds: where to lie, how high, and which way the head goes (away from the foot of the frame).
- for(const [key,x,z] of [["tam",-28.5,42.8],["maren",-43.2,58.6]]){
-  let nearest=null,best=1e9;const at=new THREE.Vector3();
-  for(const m of places.Bed_Twin1){at.setFromMatrixPosition(m);const d=Math.hypot(at.x-x,at.z-z);if(d<best){best=d;nearest=m;}}
-  const probe=models.Bed_Twin1.clone(true);probe.applyMatrix4(nearest);probe.updateMatrixWorld(true);
+ const beds=(places.Bed_Twin1||[]).map(m=>{
+  const probe=models.Bed_Twin1.clone(true);probe.applyMatrix4(m);probe.updateMatrixWorld(true);
   const box=new THREE.Box3().setFromObject(probe),c=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),axis=size.x>size.z?V3(1,0,0):V3(0,0,1);
   const top=s=>{ray.set(c.clone().addScaledVector(axis,s*Math.max(size.x,size.z)*.46).setY(box.max.y+1),down);return ray.intersectObject(probe,true)[0]?.point.y??0;};
   if(top(-1)>top(1))axis.negate();
   ray.set(c.clone().setY(box.max.y+1),down);const hit=ray.intersectObject(probe,true)[0];
-  BEDS[key]={x:c.x,z:c.z,y:hit?hit.point.y:box.min.y+.6,hx:axis.x,hz:axis.z};
- }
+  return {x:c.x,z:c.z,y:hit?hit.point.y:box.min.y+.6,hx:axis.x,hz:axis.z};
+ });
+ for(const [key,x,z] of [["tam",-28.5,42.8],["maren",-43.2,58.6]])BEDS[key]=[...beds].sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
+ // Anything you can sit on, facing its table if it has one.
+ const tables=["Table_Large","Cauldron"].flatMap(id=>places[id]||[]).map(m=>new THREE.Vector3().setFromMatrixPosition(m));
+ const seats=["Chair_1","Stool","Bench"].flatMap(id=>(places[id]||[]).map(m=>{
+  const probe=models[id].clone(true);probe.applyMatrix4(m);probe.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(probe),c=box.getCenter(new THREE.Vector3());
+  ray.set(c.clone().setY(box.max.y+1),down);const hit=ray.intersectObject(probe,true)[0];
+  const to=tables.find(t=>Math.hypot(t.x-c.x,t.z-c.z)<2)||VILLAGE;
+  return {name:id==="Chair_1"?"Chair":id,x:c.x,z:c.z,y:hit?hit.point.y:box.min.y+.5,face:Math.atan2(to.x-c.x,to.z-c.z)};
+ }));
+ for(const [key] of CAMP_SEATS)seats.push({name:"Camp fire",...SEATS[key]});
+ const reads=(places.Bookcase_2||[]).map(m=>{const p=new THREE.Vector3().setFromMatrixPosition(m);return {x:p.x,z:p.z};});
  // The paddock gate: two leaves of rails in the gap on the east side.
  {const wood=new THREE.MeshLambertMaterial({color:0x6b4a2e}),y=heightAt(-66,52),leaves=[];
   for(const side of[-1,1]){const hinge=new THREE.Group(),pivot=new THREE.Group();hinge.position.set(-66,y,52+side*2.05);hinge.add(pivot);scene.add(hinge);
@@ -139,7 +162,7 @@ export function buildVillage(scene,models,heightAt){
  let dark=0;
 
  return {
-  houses,chests,
+  houses,chests,beds,seats,reads,
   locked:[],
   doorOf:name=>doors.find(d=>d.name===name),
   // A locked house can be left, but not entered.

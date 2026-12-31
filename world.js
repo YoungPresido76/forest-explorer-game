@@ -53,7 +53,8 @@ export const PATHS=LAKE?[
  [[1,-10],[14,-18],[32,-14],[60,-26],[100,-22]],
  [[0,30],[-6,55],[4,80],[0,112]],
  // from each door to the road
- [[-45,30],[-45,34]],
+ [[-45,31],[-45,34]],
+ [[-29,28],[-28,33]],
  [[-45,54],[-45,50]],
  [[-58,41],[-55,41.7],[-52,42]],
  [[-31,43],[-34,42.3],[-37,42]],
@@ -66,7 +67,7 @@ export function heightAt(x,z){
  let h=Math.sin(x*.045)*Math.cos(z*.038)*2.2+Math.sin((x+z)*.09)*.7+Math.cos(x*.021-z*.027)*1.6;
  const rim=Math.max(Math.abs(x),Math.abs(z)),wall=smooth(LIMIT-2,SIZE/2,rim)*(26+Math.sin(x*.07)*7+Math.cos(z*.06)*7);
  if(LAKE){const d=Math.hypot(x-WATERS.x,z-WATERS.z);return h*.55*smooth(WATERS.r,WATERS.r+14,d)-(1-smooth(WATERS.r-6,WATERS.r+1,d))*1.3+wall;}
- h*=smooth(8,24,Math.hypot(x,z-10))*smooth(7,20,Math.hypot(x+13,z+15))*smooth(26,40,Math.hypot(x+45,z-41)); // flat at spawn, cabin and village
+ h*=smooth(8,24,Math.hypot(x,z-10))*smooth(7,20,Math.hypot(x+13,z+15))*smooth(26,40,Math.hypot(x+45,z-41))*smooth(8,15,Math.hypot(x+30,z-22)); // flat at spawn, cabin, village and longhouse
  const d=riverDist(x,z);
  h*=smooth(6,18,d);h-=(1-smooth(2.5,7,d))*1.1; // carve the stream bed
  const edge=Math.max(Math.abs(x),Math.abs(z));
@@ -165,7 +166,7 @@ export function plant(scene,models){
     const r=RADIUS[id]||RADIUS[id.split("_")[0]];
     if(Math.max(Math.abs(x),Math.abs(z))>LIMIT+8||riverDist(x,z)<7||pathDist(x,z)<(r?3.5:2))continue;
     if(LAKE){if([[-67,44],[-20,-80],[70,-56],[70,58],[0,100],[-62,62]].some(([a,b])=>Math.hypot(x-a,z-b)<17)||Math.hypot(x,z)<WATERS.r+8)continue;}
-    else if(Math.hypot(x+45,z-41)<26||Math.hypot(x+72,z-52)<11||Math.hypot(x+17,z-16)<6||Math.hypot(x+13,z+15)<8||Math.hypot(x,z-13)<7)continue;
+    else if(Math.hypot(x+45,z-41)<26||Math.hypot(x+72,z-52)<11||Math.hypot(x+17,z-16)<6||Math.hypot(x+13,z+15)<8||Math.hypot(x,z-13)<7||Math.hypot(x+30,z-22)<10)continue;
     spots.push([x,heightAt(x,z)-.05,z,scale,rot]);if(r)addObstacle(x,z,r*scale);
    }
    if(!spots.length)continue;

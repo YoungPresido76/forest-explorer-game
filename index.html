@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#141a2a"><title>Forest Explorer</title><link rel="manifest" href="./site.webmanifest"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./v3.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script><style>#sleep[hidden]{display:none!important}</style></head>
 <body class="loading"><div id="game"></div>
 <div id="hurt"></div><div id="pins"></div><div class="center-reticle"></div>
 <div id="hud">
@@ -21,6 +21,7 @@
 <div id="banner" aria-live="polite"><b id="bannerName"></b><span id="bannerSub"></span></div>
 <div id="toast" role="status"></div>
 <div id="reveal"><div id="revealIcon"></div><b id="revealName"></b><span id="revealGold"></span></div>
+<div id="sleep" hidden style="position:fixed;inset:0;z-index:3;pointer-events:none;background:rgba(6,8,16,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#f6ead2"><b style="font-size:1.6rem">Sleeping</b><span>Push the stick to get up.</span></div>
 <div id="fallen"><b>You have fallen</b><span>You will wake in Mossy Gate.</span></div>
 <div id="dialogue" role="dialog" aria-labelledby="dialogueName"><div class="speech"><b id="dialogueName"></b><p id="dialogueText"></p><div class="speech-foot"><span id="dialoguePips"></span><button id="dialogueNext">Continue</button></div></div></div>
 
@@ -51,7 +52,7 @@
   <h2>Play offline</h2><p id="downloadStatus">Save the world in this browser to play without a connection.</p>
   <div class="progress-track"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressLabel">Not downloaded</span><span id="progressPercent">0%</span></div>
   <button id="startDownload" class="primary">Download map</button>
-  <p class="note">Prototype 23: Mossy Gate</p>
+  <p class="note">Prototype 24: Mossy Gate</p>
  </div>
  <nav><button data-tab="journey"></button><button data-tab="satchel"></button><button data-tab="atlas"></button><button data-tab="heroes"></button><button data-tab="settings"></button></nav>
 </section>
