@@ -1,6 +1,7 @@
 // The far view and the forest floor: snow peaks on the horizon, fallen logs and stumps.
 import * as THREE from "three";
 import { heightAt, addObstacle } from "./world.js";
+import { LAKE } from "./realm.js";
 
 // A ring of peaks that travels with the camera, so the mountains always stay far away.
 function peaks(scene){
@@ -51,4 +52,4 @@ function fallenWood(scene){
  addObstacle(-17,-15.6,.9);
 }
 
-export function createLandscape(scene){fallenWood(scene);return peaks(scene);}
+export function createLandscape(scene){if(!LAKE)fallenWood(scene);return peaks(scene);}

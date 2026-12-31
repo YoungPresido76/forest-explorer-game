@@ -6,6 +6,7 @@ import { createRoutines } from "./villagers.js";
 import { groundAt } from "./nature.js";
 import { draw, CHATTER, REACT, DOOR } from "./lines.js";
 import { GOODS } from "./shop.js";
+import { LAKE } from "./realm.js";
 import { ITEMS } from "./gear.js";
 import { isNight } from "./villagers.js";
 
@@ -15,8 +16,16 @@ function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,
 const save=load();
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save));}catch{}};
 
-const STONES=[{id:"pines",name:"Frostpine",x:-20,z:-122},{id:"grove",name:"Grove",x:-112,z:8},{id:"marsh",name:"Marsh",x:106,z:-22},{id:"meadow",name:"Sunfall",x:0,z:116}];
-const PEOPLE=[
+const STONES=LAKE?[]:[{id:"pines",name:"Frostpine",x:-20,z:-122},{id:"grove",name:"Grove",x:-112,z:8},{id:"marsh",name:"Marsh",x:106,z:-22},{id:"meadow",name:"Sunfall",x:0,z:116}];
+const LAKE_PEOPLE=[
+ {model:"Mage",name:"Keeper Ione",x:-60,z:40},
+ {model:"Barbarian",name:"Warden Brannoc",x:-16,z:-64},
+ {model:"Rogue_Hooded",name:"Scholar Vey",x:56,z:-52},
+ {model:"Rogue",name:"Captain Rusk",x:70,z:80},
+ {model:"Sylwen",name:"Seer Aluin",x:20,z:86},
+ {model:"Ghol",name:"Pell",x:-58,z:60,stall:true}
+].map(p=>({...p,show:[],talk:()=>null}));
+const PEOPLE=LAKE?LAKE_PEOPLE:[
  {model:"Mage",name:"Elder Maren",x:-43,z:50,show:[],talk:()=>{
   if(save.stage===0)return {lines:["A traveller. Good. Few walk the trails now.","Four old stones ward this valley: north in the pines, west in the grove, east in the marsh and south in the meadow.","Visit each one and tell me they still stand."],done:()=>{save.stage=save.seen.length===4?2:1;}};
   if(save.stage===1)return {lines:[`You have seen ${save.seen.length} of the four stones. The trails and your map will lead you.`]};
@@ -64,20 +73,21 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   get chests(){return chests;},
   stones:STONES,
   // Elder Maren and Borin have a mark over them when they have something for you.
-  hasNews:name=>taskOf(name)?["none","ready"].includes(status(save,taskOf(name)).state):name==="Elder Maren"?save.stage===0||save.stage===2:name==="Borin the Smith"?save.bounty===0||(save.bounty===1&&save.kills>=5):false,
+  hasNews:name=>taskOf(name)?["none","ready"].includes(status(save,taskOf(name)).state)&&(!TASKS[taskOf(name)].after||!!save.done?.[TASKS[taskOf(name)].after]):name==="Elder Maren"?save.stage===0||save.stage===2:name==="Borin the Smith"?save.bounty===0||(save.bounty===1&&save.kills>=5):false,
   // Every open task, the first one being the one the trail leads to.
   objectives(x,z){
-   const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p.x,z:p.z};},list=[];
+   const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p?.x??x,z:p?.z??z};},list=[];
+   if(LAKE){for(const id in TASKS){if(TASKS[id].map!=="lake")continue;const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}return list;}
    if(save.stage===0)list.push({id:"stones",title:"Meet Elder Maren",detail:"She waits in Hollowmere.",...at("Elder Maren")});
    else if(save.stage===1){const left=STONES.filter(s=>!save.seen.includes(s.id)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
     list.push({id:"stones",title:`The ${left[0].name} stone`,detail:`${save.seen.length} of 4 ward stones found`,x:left[0].x,z:left[0].z});}
    else if(save.stage===2)list.push({id:"stones",title:"Return to Elder Maren",detail:"All four stones still stand.",...at("Elder Maren")});
    if(save.bounty===1)list.push(save.kills<5?{id:"bounty",title:"Thin the marsh dead",detail:`${save.kills} of 5 walking dead`,x:84,z:-20}:{id:"bounty",title:"Return to Borin",detail:"Five of the dead are down.",...at("Borin the Smith")});
    else if(save.bounty===0&&save.stage>0)list.push({id:"bounty",title:"Borin has work",detail:"The smith waits by his forge.",...at("Borin the Smith")});
-   for(const id in TASKS){const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.unshift(t);}
+   for(const id in TASKS){if(TASKS[id].map)continue;const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.unshift(t);}
    return list;
   },
-  finished:()=>[save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
+  finished:()=>[...Object.keys(TASKS).filter(id=>LAKE&&save.done?.[id]).map(id=>TASKS[id].title),save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
   addChest,
   // What is in each slot right now.
   worn(){const e=save.equip,have=i=>i&&(i==="Own Weapon"||save.items.includes(i))?i:null;
@@ -96,7 +106,7 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   knock(door){return door&&{kind:"talk",label:"Knock",name:"Shut for the night",x:door.x,y:door.y,z:door.z,run:()=>toast(draw(door.name,DOOR[door.name]))};},
   use(item){const i=save.items.indexOf(item);if(i<0)return false;save.items.splice(i,1);commit();return true;},
   fall(){save.gold=Math.floor(save.gold*.9);commit();},
-  damageBonus(){const w=this.worn();return (w.stone?1.25:1)*(w.weapon===null?.35:/Knife|Axe$/.test(w.weapon)?.85:1);},
+  damageBonus(){const w=this.worn();return (w.stone?1.25:1)*(w.weapon===null?.35:/Knife|Axe$|Rod$/.test(w.weapon)?.85:1);},
   guard(){return this.worn().charm==="Wolf Charm"?.8:1;},
   async addPeople(loadModel){
    await Promise.all(PEOPLE.map(async def=>{
@@ -112,7 +122,9 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   target(x,z){
    const near=(list,r)=>list.find(o=>Math.hypot(x-o.x,z-o.z)<r);
    const person=near(people,2.8);if(person)return {kind:"talk",label:"Talk",name:person.name,x:person.x,y:person.root.position.y+2.5,z:person.z,run:()=>{
-    const now=context(),job=taskOf(person.name),quest=job?taskTalk(save,job):person.talk(),{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
+    const now=context(),job=taskOf(person.name),quest=job?taskTalk(save,job):person.talk();
+    if(person.stall)return (talking=person,converse(person.name,["Rods, picks and draughts. Look all you like."],()=>trade(person.name,()=>{talking=null;})));
+    const{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
     talking=person;converse(person.name,lines,()=>{done?.();commit();
      // Traders open their counter after a word, but not from their beds.
      if(!quest&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}};
@@ -123,7 +135,8 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   update(player,dt,hour,{swinging=false,locked=[]}={}){
    // Shelves refill every dawn.
    if(save.hour<.27&&hour>=.27&&hour<.35){save.stock={};save.day++;store();}save.hour=hour;
-   routines(people,dt,{hour,player,speaker:talking,swinging,locked});
+   if(LAKE)for(const p of people){if(!p.playing){p.playing="Idle";p.actions.Idle?.play();}p.mixer.update(dt);}
+   else routines(people,dt,{hour,player,speaker:talking,swinging,locked});
    for(const c of chests)if(c.open&&c.lid&&c.lid.rotation.x>c.shut-1.9)c.lid.rotation.x=Math.max(c.shut-1.9,c.lid.rotation.x-dt*4);
    for(const s of STONES)if(!save.seen.includes(s.id)&&Math.hypot(player.x-s.x,player.z-s.z)<6){save.seen.push(s.id);if(save.stage===1&&save.seen.length===4)save.stage=2;commit();toast(`${s.name} stone found. ${save.seen.length} of 4.`,true);}
   }

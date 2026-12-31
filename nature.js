@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { RIVERS, PATHS, SIZE, WATER, heightAt, groundColor, pathDist, riverDist, zoneAt } from "./world.js";
 import { VILLAGE, HOUSES } from "./village.js";
+import { LAKE } from "./realm.js";
 
 export const time={value:0};
 export const windPower={value:1};
@@ -21,7 +22,7 @@ export function addWind(material,amount){
 }
 
 const smooth=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);};
-const LUSH={hollow:[1,1],pines:[.6,.8],twisted:[.7,1.1],marsh:[.45,1.2],meadow:[1,1.45]}; // [density, height]
+const LUSH={arch:[.5,.8],hall:[.2,.7],court:[.25,.7],keep:[.6,.8],vault:[.15,.6],hollow:[1,1],pines:[.6,.8],twisted:[.7,1.1],marsh:[.45,1.2],meadow:[1,1.45]}; // [density, height]
 
 // One texture pair tells the grass shader where the ground is, what colour it is and where not to grow.
 function groundMaps(){
@@ -30,8 +31,8 @@ function groundMaps(){
   const x=((i+.5)/N-.5)*SIZE,z=((j+.5)/N-.5)*SIZE,h=heightAt(x,z),k=(j*N+i)*4;
   let [density,tall]=LUSH[zoneAt(x,z).id];
   density*=smooth(1.4,2.8,pathDist(x,z))*smooth(5,6.8,riverDist(x,z))*(1-smooth(5,9,h));
-  if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<24){tall=.55;density*=smooth(5,11,Math.hypot(x-VILLAGE.x,z-VILLAGE.z));}
-  if(HOUSES.some(o=>Math.abs(x-o.x)<(o.rot%2?o.d:o.w)/2+.5&&Math.abs(z-o.z)<(o.rot%2?o.w:o.d)/2+.5))density=0;
+  if(!LAKE&&Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<24){tall=.55;density*=smooth(5,11,Math.hypot(x-VILLAGE.x,z-VILLAGE.z));}
+  if(!LAKE&&HOUSES.some(o=>Math.abs(x-o.x)<(o.rot%2?o.d:o.w)/2+.5&&Math.abs(z-o.z)<(o.rot%2?o.w:o.d)/2+.5))density=0;
   data[k]=half(h);data[k+1]=half(density);data[k+2]=half(tall);data[k+3]=half(1);
   groundColor(x,z,h,c).convertLinearToSRGB();tint.set([c.r*255,c.g*255,c.b*255,255],k);
  }
@@ -167,7 +168,7 @@ export function createFlags(scene){
 }
 
 // Pollen, snow and fireflies, chosen by zone.
-const AIR={hollow:[0xfff2b0,.05,.13],pines:[0xffffff,.9,.14],twisted:[0xc59bff,-.2,.18],marsh:[0xbfff70,-.1,.2],meadow:[0xffd9e8,.25,.2]};
+const AIR={arch:[0xffb070,-.3,.14],hall:[0xaaaaaa,.3,.15],court:[0xc59bff,-.2,.17],keep:[0xffffff,.4,.12],vault:[0xff8a3a,-.5,.17],hollow:[0xfff2b0,.05,.13],pines:[0xffffff,.9,.14],twisted:[0xc59bff,-.2,.18],marsh:[0xbfff70,-.1,.2],meadow:[0xffd9e8,.25,.2]};
 export function createAir(scene){
  const N=90,p=new Float32Array(N*3);for(let i=0;i<N*3;i++)p[i]=Math.random();
  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(p,3));

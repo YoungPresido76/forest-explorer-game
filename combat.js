@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { collides, riverDist } from "./world.js";
 import { groundAt } from "./nature.js";
+import { LAKE } from "./realm.js";
 
 export const HEROES={
  knight:{hp:130,damage:24,range:2.6,cooldown:.85,hit:.35,clip:"1H_Melee_Attack_Slice_Horizontal"},
@@ -20,7 +21,8 @@ const KINDS={
 // The wolf's clips use other names.
 const ALIAS={Gallop:"Run",Idle_HitReact1:"Hit"};
 // The dead hold the marsh, orcs have taken the grove and wolves hunt the far woods and meadow.
-const SPAWNS=[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["dead_woman",90,-10],["dead_man",97,-27],["dead_man",86,2],["dead_woman",108,-14],
+const LAKE_SPAWNS=[["orc_raider",64,56],["orc_raider",74,54],["dead_man",70,62],["dead_woman",77,62],["orc_raider",68,38],["orc_brute",0,94],["wolf",-48,-44],["wolf",44,-76]];
+const SPAWNS=LAKE?LAKE_SPAWNS:[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["dead_woman",90,-10],["dead_man",97,-27],["dead_man",86,2],["dead_woman",108,-14],
  ["orc_raider",-78,20],["orc_raider",-94,-8],["orc_brute",-104,18],["orc_raider",-99,26],["orc_raider",-88,4],
  ["wolf",-14,-78],["wolf",-19,-82],["wolf",-30,-104],["wolf",-6,96],["wolf",-11,101],["wolf",54,70]];
 const angle=(dx,dz)=>Math.atan2(dx,dz);
@@ -41,7 +43,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
  }
  function strike(f,amount){
   f.hp-=amount;f.alert=true;f.returning=false;onHit(f.x,f.root.position.y+f.kind.height-.3,f.z,Math.round(amount),false);
-  if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead,f.kind.loot);return;}
+  if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead,f.kind.loot,f);return;}
   if(f.state!=="swing"){f.state="hurt";f.clock=.35;play(f,"Hit",true,.35);}
  }
 

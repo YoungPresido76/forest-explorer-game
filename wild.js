@@ -4,6 +4,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { collides, riverDist } from "./world.js";
 import { groundAt } from "./nature.js";
 import { windowGlow, CAMP } from "./village.js";
+import { LAKE } from "./realm.js";
 import { addBox } from "./world.js";
 export { CAMP };
 
@@ -23,11 +24,11 @@ export function createWild(scene){
  const heartMap=(()=>{const c=document.createElement("canvas");c.width=c.height=64;const g=c.getContext("2d");g.font="48px serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#ff6b7d";g.fillText("\u2665",32,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
  // ---- fallen logs round the fire ----
  {const bark=new THREE.MeshLambertMaterial({color:0x54402c}),cut=new THREE.MeshLambertMaterial({color:0xb08a58});
-  for(const [ax,az,bx,bz] of LOGS){const len=Math.hypot(bx-ax,bz-az),m=new THREE.Mesh(new THREE.CylinderGeometry(.22,.24,len,9),[bark,cut,cut]);
+  for(const [ax,az,bx,bz] of LAKE?[]:LOGS){const len=Math.hypot(bx-ax,bz-az),m=new THREE.Mesh(new THREE.CylinderGeometry(.22,.24,len,9),[bark,cut,cut]);
    const x=(ax+bx)/2,z=(az+bz)/2;m.position.set(x,groundAt(x,z)+.21,z);m.rotation.order="YXZ";m.rotation.set(Math.PI/2,Math.atan2(bx-ax,bz-az),0);scene.add(m);
    for(let i=0;i<=4;i++){const px=ax+(bx-ax)*i/4,pz=az+(bz-az)*i/4;addBox(px-.12,pz-.12,px+.12,pz+.12,true);}}}
  // ---- the camp fire ----
- const fire=new THREE.Group(),base=groundAt(CAMP.x,CAMP.z);fire.position.set(CAMP.x,base,CAMP.z);scene.add(fire);
+ const fire=new THREE.Group(),base=groundAt(CAMP.x,CAMP.z);fire.position.set(CAMP.x,base,CAMP.z);if(!LAKE)scene.add(fire);
  const rock=new THREE.MeshLambertMaterial({color:0x6d706b}),log=new THREE.MeshLambertMaterial({color:0x4a3222});
  for(let i=0;i<9;i++){const a=i/9*6.283,s=new THREE.Mesh(new THREE.DodecahedronGeometry(.17),rock);s.position.set(Math.cos(a)*.62,.08,Math.sin(a)*.62);fire.add(s);}
  for(let i=0;i<3;i++){const l=new THREE.Mesh(new THREE.CylinderGeometry(.08,.1,.9,7),log);l.rotation.set(0,i*2.09,1.35);l.position.y=.14;fire.add(l);}
@@ -52,7 +53,7 @@ export function createWild(scene){
  return {
   async load(loadModel){
    const ids=Object.keys(KINDS),models=Object.fromEntries(await Promise.all(ids.map(async id=>[id,await loadModel(id)])));
-   for(const [id,x,z,range] of HERD){
+   for(const [id,x,z,range] of LAKE?[]:HERD){
     const kind=KINDS[id],gltf=models[id];if(!gltf)continue;const root=clone(gltf.scene);
     root.scale.setScalar(kind.size/new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y);
     root.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});

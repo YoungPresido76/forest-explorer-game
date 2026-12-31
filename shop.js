@@ -1,5 +1,6 @@
 // Trading: what each neighbour sells, what they pay, and the counter you deal across.
 export const GOODS={
+ "Pell":{title:"Pell's Jetty",buys:["Wolf Pelt","Orc Tusk","Moonstone"],sells:[["Healing Draught",24,"keep",4],["Loaf of Bread",5,"keep",8],["Angler's Rod",60,"keep",1],["Miner's Pickaxe",70,"keep",1]]},
  "Ilsa the Innkeeper":{title:"The Hollow Inn",buys:["Wolf Pelt","Moonstone"],sells:[["Mug of Ale",4,"drink",12],["Hot Stew",9,"eat",5],["Healing Draught",22,"keep",2]]},
  "Borin the Smith":{title:"Borin's Forge",buys:["Orc Tusk","Wolf Pelt","Hunter's Knife","Iron Key"],sells:[["Healing Draught",26,"keep",1],["Hunter's Knife",40,"keep",1]]},
  "Sylwen":{title:"Sylwen's Pack",buys:["Old Silver Ring","Faded Map Scrap","Iron Key"],sells:[["Moonstone",80,"keep",1],["Healing Draught",24,"keep",2]]},
