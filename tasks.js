@@ -9,7 +9,7 @@ export const REST=(TESTING?1:2*60)*60*1000;
 export const restLeft=(save,now=Date.now())=>Math.max(0,(save.restUntil||0)-now);
 export const TASKS={
  wood:{giver:"Cobb",need:3,ms:HOUR,gold:40,item:"Healing Draught",lent:"Borrowed Axe",own:"Woodsman's Axe",
-  title:"Cut firewood",unit:"trees",ask:"Mossy Gate's winter stores are low. Fell 3 of the red-banded trees by the old cabin.",tip:"Take my axe."},
+  title:"Cut firewood",unit:"trees",ask:"Bramblewick's winter stores are low. Fell 3 of the red-banded trees by the old cabin.",tip:"Take my axe."},
  hunt:{after:"wood",giver:"Arel",need:2,ms:HOUR,gold:60,item:"Loaf of Bread",lent:"Borrowed Spear",own:"Hunting Spear",
   title:"Hunt for the pot",unit:"deer",ask:"The larder is bare. Bring down 2 deer in the woods west of here.",tip:"Take my spear. Crouch, or they will hear you coming."},
  harvest:{after:"hunt",giver:"Nessa",need:6,ms:HOUR,gold:50,item:"Loaf of Bread",
@@ -19,7 +19,7 @@ export const TASKS={
  wolves:{after:"water",giver:"Borin the Smith",need:3,ms:HOUR,gold:100,item:"Borin's Whetstone",
   title:"Drive off the wolves",unit:"wolves",ask:"Wolves den across the stream, north-east. Put 3 of them down before they reach us.",tip:"Eat first. Watch your health."}
 };
-// Crystal Lake's five regions, unlocked in order as in the app.
+// Glassmere's five regions, unlocked in order as in the app.
 const MIN=60*1000;
 Object.assign(TASKS,{
  arch:{map:"lake",giver:"Keeper Ione",need:3,ms:2*MIN,gold:80,item:"Loaf of Bread",lent:"Borrowed Rod",own:"Angler's Rod",title:"Ember Arch: the catch",unit:"fish",ask:"Nobody has fished since the fire came down. Land 3 fish from the glowing rings.",tip:"Take my rod. Cast, then pull when it bites."},

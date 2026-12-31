@@ -240,7 +240,7 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>
    let near=null;if(!action&&!danger)near=poi.find(p=>Math.hypot(player.x-p.x,player.z-p.z)<6);
    if(action&&!danger)setMode(action.kind,action.label);else if(near)setMode("inspect","Look");else setMode("attack","Attack");
    act.style.setProperty("--ready",combat.ready);
-   if(action&&!danger&&!talk){tagName.textContent=action.name;place(tag,camera,action.x,action.y,action.z);}else tag.hidden=true;
+   if(action&&action.name&&!danger&&!talk){tagName.textContent=action.name;place(tag,camera,action.x,action.y,action.z);}else tag.hidden=true;
    for(const p of story.people){let m=marks.get(p.name);if(!m){m=el("div","news");m.append(el("span"));pins.append(m);marks.set(p.name,m);}
     if(story.hasNews(p.name)&&!talk&&action?.name!==p.name&&Math.hypot(player.x-p.x,player.z-p.z)<40)place(m,camera,p.x,p.root.position.y+2.7,p.z);else m.hidden=true;}
    const draughts=story.state.items.filter(i=>i==="Healing Draught").length,heal=$("#healBtn");heal.hidden=!draughts&&combat.health>=1;$("#healCount").textContent=draughts;

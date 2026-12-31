@@ -1,4 +1,4 @@
-// Crystal Lake: its water, the five landmarks and the things you work on there.
+// Glassmere: its water, the five landmarks and the things you work on there.
 import * as THREE from "three";
 import { heightAt, addObstacle, addBox, WATER } from "./world.js";
 import { WATERS } from "./realm.js";

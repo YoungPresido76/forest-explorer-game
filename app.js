@@ -24,6 +24,7 @@ import { createChat } from "./chat.js";
 import { LAKE, SPAWN } from "./realm.js";
 import { VILLAGES, villageAt, isOpen } from "./villages.js";
 import { createMossy, FILL, TROUGH } from "./mossy.js";
+import { hasRelic, takeRelic } from "./relics.js";
 import { createLake } from "./lake.js";
 
 const $=s=>document.querySelector(s), container=$("#game");
@@ -88,7 +89,7 @@ function consume(item="Healing Draught"){
 const drink=()=>consume();
 $("#healBtn").addEventListener("click",drink);
 const poi=LAKE?[]:[{name:"OLD WATCHER'S CABIN",x:-13,z:-15,description:"A quiet cabin at the edge of the forest. Someone was here recently."},
-{name:"MOSSY GATE",x:-45,z:40,description:"Mossy Gate. The hearths are cold, but the doors are unlocked."},
+{name:"BRAMBLEWICK",x:-45,z:40,description:"Bramblewick. The hearths are cold, but the doors are unlocked."},
 {name:"THE FROZEN CAIRN",x:-20,z:-122,description:"Stones stacked by hands long gone. The pines are silent here."},
 {name:"HEART OF THE GROVE",x:-112,z:8,description:"The trees lean inward, as if listening."},
 {name:"THE DROWNED MARKER",x:106,z:-22,description:"Something is carved into the stone, worn past reading."},
@@ -120,30 +121,56 @@ function act(){const mode=$("#actBtn").dataset.mode;if(mode==="attack")attack();
 $("#actBtn").addEventListener("pointerdown",act);
 $("#actBtn").addEventListener("keydown",e=>{if(e.code==="Enter")act();});
 // Feeding the animals, and the carrot crate by their gate.
-function nearbyWork(){
- const x=player.x,z=player.z,door=village?.doorAt(x,z);if(door?.shut)return door;
- const person=story.target(x,z);if(person)return person;
- if(resting)return {kind:"open",swing:true,label:resting.kind==="sleep"?"Wake":"Stand",name:"Resting",x,y:player.y+2,z,run:getUp};
- if(!LAKE&&Math.hypot(x+64.8,z-56.2)<2&&story.count("Carrot")<6)return {kind:"open",label:"Take",name:"Carrots",x:-64.8,y:groundAt(-64.8,56.2)+1.2,z:56.2,run:()=>{story.give("Carrot",3);toast("You take three carrots.");}};
+function choices(){
+ const x=player.x,z=player.z,list=[...(village?.doorsAt(x,z)||[]),...story.options(x,z)];
+ if(!LAKE&&Math.hypot(x+64.8,z-56.2)<2&&story.count("Carrot")<6)list.push({kind:"open",label:"Take",name:"Carrots",x:-64.8,y:groundAt(-64.8,56.2)+1.2,z:56.2,run:()=>{story.give("Carrot",3);toast("You take three carrots.");}});
  const axing=status(story.state,"wood").state==="working"&&timber.next(x,z,story.state.wood.felled);
- if(axing&&Math.hypot(x-axing.x,z-axing.z)<2.2)return {kind:"open",swing:true,label:"Chop",name:"Marked tree",x:axing.x,y:axing.y+2.4,z:axing.z,run:()=>{
+ if(axing&&Math.hypot(x-axing.x,z-axing.z)<2.2)list.push({kind:"open",swing:true,label:"Chop",name:"Marked tree",x:axing.x,y:axing.y+2.4,z:axing.z,run:()=>{
   if(combat.ready<1)return;const tool=useTool("wood",axing);
-  if(!timber.chop(axing,tool===TASKS.wood.own?2:3))return;if(progress(story.state,"wood",axing.id)){story.commit();toast(`Tree felled. ${story.state.wood.felled.length} of ${TASKS.wood.need}.`,true);}}};
- const hunting=status(story.state,"hunt").state==="working",reach=story.count(TASKS.hunt.own)?3.6:2.9,deer=hunting&&wild.prey(x,z,reach,inReach);
- if(deer)return {kind:"open",swing:true,label:"Strike",name:"Deer",x:deer.x,y:deer.root.position.y+deer.kind.size+.3,z:deer.z,run:()=>{
+  if(!timber.chop(axing,tool===TASKS.wood.own?2:3))return;if(progress(story.state,"wood",axing.id)){story.commit();toast(`Tree felled. ${story.state.wood.felled.length} of ${TASKS.wood.need}.`,true);}}});
+ const hunting=status(story.state,"hunt").state==="working",reach=story.count(TASKS.hunt.own)?3.6:2.9,near=hunting?wild.deer.filter(d=>inReach(d)&&Math.hypot(x-d.x,z-d.z)<reach):[];
+ for(const deer of near)list.push({kind:"open",swing:true,label:"Strike",name:"Deer",x:deer.x,y:deer.root.position.y+deer.kind.size+.3,z:deer.z,run:()=>{
   if(combat.ready<1)return;useTool("hunt",deer);
   if(!wild.strike(deer))return toast("Wounded. After it!");
-  if(progress(story.state,"hunt",Date.now())){story.commit();toast(`Deer taken. ${story.state.hunt.felled.length} of ${TASKS.hunt.need}.`,true);}}};
- if(status(story.state,"harvest").state==="working"){const p=mossy.next(x,z,worked("harvest"));
-  if(p&&Math.hypot(x-p.x,z-p.z)<1.8)return {kind:"open",label:"Pick",name:"Vegetables",x:p.x,y:p.y+1.3,z:p.z,run:()=>{if(progress(story.state,"harvest",p.id)){story.commit();toast(`Pulled. ${story.state.harvest.felled.length} of ${TASKS.harvest.need}.`,true);}}};}
+  if(progress(story.state,"hunt",Date.now())){story.commit();toast(`Deer taken. ${story.state.hunt.felled.length} of ${TASKS.hunt.need}.`,true);}}});
+ if(status(story.state,"harvest").state==="working")for(const p of mossy.plants)if(!worked("harvest").includes(p.id)&&Math.hypot(x-p.x,z-p.z)<2.2)
+  list.push({kind:"open",label:"Pick",name:"Vegetables",x:p.x,y:p.y+1.3,z:p.z,run:()=>{if(progress(story.state,"harvest",p.id)){story.commit();toast(`Pulled. ${story.state.harvest.felled.length} of ${TASKS.harvest.need}.`,true);}}});
  if(status(story.state,"water").state==="working"){const run=story.state.water;
-  if(!run.bucket&&Math.hypot(x-FILL.x,z-FILL.z)<3)return {kind:"open",label:"Fill",name:"Stream",x:FILL.x,y:groundAt(FILL.x,FILL.z)+1.4,z:FILL.z,run:()=>{run.bucket=true;story.commit();toast("Bucket full. Carry it to the inn's trough.",true);}};
-  if(run.bucket&&Math.hypot(x-TROUGH.x,z-TROUGH.z)<2.6)return {kind:"open",label:"Pour",name:"Trough",x:TROUGH.x,y:groundAt(TROUGH.x,TROUGH.z)+1.4,z:TROUGH.z,run:()=>{run.bucket=false;if(progress(story.state,"water",Date.now())){story.commit();toast(`Poured. ${run.felled.length} of ${TASKS.water.need}.`,true);}}};}
- const work=LAKE&&lakeWork(x,z);if(work)return work;
- const beast=wild.target(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);});
- return beast||furniture(x,z)||village?.windowAt(x,z)||door||story.knock(village?.knockAt(x,z))||null;
+  if(!run.bucket&&Math.hypot(x-FILL.x,z-FILL.z)<3)list.push({kind:"open",label:"Fill",name:"Stream",x:FILL.x,y:groundAt(FILL.x,FILL.z)+1.4,z:FILL.z,run:()=>{run.bucket=true;story.commit();toast("Bucket full. Carry it to the inn's trough.",true);}});
+  if(run.bucket&&Math.hypot(x-TROUGH.x,z-TROUGH.z)<2.6)list.push({kind:"open",label:"Pour",name:"Trough",x:TROUGH.x,y:groundAt(TROUGH.x,TROUGH.z)+1.4,z:TROUGH.z,run:()=>{run.bucket=false;if(progress(story.state,"water",Date.now())){story.commit();toast(`Poured. ${run.felled.length} of ${TASKS.water.need}.`,true);}}});}
+ const work=LAKE&&lakeWork(x,z);if(work)list.push(work);
+ list.push(...wild.feedable(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);}));
+ list.push(...furniture(x,z),...(village?.windowsAt(x,z)||[]));
+ const knock=story.knock(village?.knockAt(x,z));if(knock)list.push(knock);
+ if(hidden&&Math.hypot(x-hidden.x,z-hidden.z)<2.4)list.push({kind:"open",label:"Search",name:"Something buried",x:hidden.x,y:hidden.y+.9,z:hidden.z,run:searchRelic});
+ return list;
 }
-// Fishing, mining and lighting at Crystal Lake.
+// The action button belongs to whatever the crosshair is on, and nothing else.
+const spot=new THREE.Vector3();
+function onScreen(x,y,z){spot.set(x,y,z).project(camera);return spot.z>1?null:[(spot.x+1)/2*innerWidth,(1-spot.y)/2*innerHeight];}
+function pointed(){
+ const cx=innerWidth/2,cy=innerHeight*.45;let best=null,gap=70;
+ for(const c of choices()){
+  const top=onScreen(c.x,c.y,c.z),foot=onScreen(c.x,c.lo??Math.min(groundAt(c.x,c.z),c.y-1),c.z);if(!top||!foot)continue;
+  const dx=top[0]-foot[0],dy=top[1]-foot[1],k=Math.max(0,Math.min(1,((cx-foot[0])*dx+(cy-foot[1])*dy)/(dx*dx+dy*dy||1)));
+  const g=Math.hypot(foot[0]+dx*k-cx,foot[1]+dy*k-cy);if(g<gap){gap=g;best=c;}
+ }
+ // Getting up needs no aim.
+ if(!best&&resting)return {kind:"open",swing:true,label:resting.kind==="sleep"?"Wake":"Stand",name:"",x:player.x,y:player.y+2,z:player.z,run:getUp};
+ return best;
+}
+// A buried relic, found by looking. It shows only once the village's work is done.
+const relicSpot={x:-13,z:-19.5};
+const relic=new THREE.Mesh(new THREE.OctahedronGeometry(.13),new THREE.MeshBasicMaterial({color:0xffd98a,transparent:true,depthWrite:false}));scene.add(relic);
+let hidden=null;
+function updateRelic(t){
+ const show=hasRelic(story.state,"hollow");hidden=show?{...relicSpot,y:groundAt(relicSpot.x,relicSpot.z)}:null;
+ relic.visible=show&&Math.hypot(player.x-relicSpot.x,player.z-relicSpot.z)<9;
+ if(show){relic.position.set(relicSpot.x,hidden.y+.25,relicSpot.z);relic.rotation.y=t*2;relic.material.opacity=.45+.4*Math.sin(t*3);}
+}
+function searchRelic(){const found=takeRelic(story.state,"hollow");story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
+
+// Fishing, mining and lighting at Glassmere.
 let cast=null;
 function lakeWork(x,z){
  for(const id of["arch","hall","court"]){
@@ -200,18 +227,17 @@ let resting=null;
 function sitOn(seat){stance="stand";bed=null;resting={kind:"sit",seat};yaw=seat.face+Math.PI;facing=seat.face;pitch=-.1;}
 function sleepIn(b){resting={kind:"sleep",bed:b,since:performance.now()};stance="lie";bed=b;pitch=.3;$("#sleep").hidden=false;$("#sleep span").textContent="Push the stick to get up.";}
 function getUp(){if(!resting)return;if(resting.kind==="sleep"){stance="stand";bed=null;pitch=0;$("#sleep").hidden=true;}resting=null;}
-const LORE=["An old ledger: five villages, one road between them, and tolls long unpaid.","A traveller's note: the Deep Hollow is not to be walked alone.","A faded map shows rivers running from the Thornwood hills to the Sunken Altar.","Recipes, mostly. One stew is underlined twice."];
+const LORE=["An old ledger: five villages, one road between them, and tolls long unpaid.","A traveller's note: the Duskgorge is not to be walked alone.","A faded map shows rivers running from the Oakhollow hills to the Mirefen.","Recipes, mostly. One stew is underlined twice."];
 // What the furniture beside you offers.
 function furniture(x,z){
- if(!village)return null;const house=village.insideHouse(x,z);
+ if(!village||resting)return [];const house=village.insideHouse(x,z),out=[];
  const taken=(o,r)=>story.people.some(p=>(p.sit>.5||p.asleep)&&Math.hypot(p.root.position.x-o.x,p.root.position.z-o.z)<r);
- let best=null,gap=9;
- const near=(list,reach,make,busy)=>{for(const o of list){const g=Math.hypot(x-o.x,z-o.z);if(g<reach&&g<gap&&village.insideHouse(o.x,o.z)===house&&!(busy&&taken(o,busy))){gap=g;best=make(o);}}};
- const at=(o,label,name,run)=>({kind:"open",swing:true,label,name,x:o.x,y:groundAt(o.x,o.z)+1.5,z:o.z,run});
- near(village.beds,2,b=>at(b,"Sleep","Bed",()=>sleepIn(b)),1.2);
- near(village.seats,1.6,s=>at(s,"Sit",s.name,()=>sitOn(s)),.6);
- near(village.reads,1.6,r=>at(r,"Read","Bookcase",()=>toast(LORE[Math.floor(Math.random()*LORE.length)],true)));
- return best;
+ const near=(list,reach,make,busy)=>{for(const o of list)if(Math.hypot(x-o.x,z-o.z)<reach&&village.insideHouse(o.x,o.z)===house&&!(busy&&taken(o,busy)))out.push(make(o));};
+ const at=(o,label,name,run,up)=>({kind:"open",swing:true,label,name,x:o.x,y:groundAt(o.x,o.z)+up,z:o.z,run});
+ near(village.beds,2.2,b=>at(b,"Sleep","Bed",()=>sleepIn(b),1.3),1.2);
+ near(village.seats,1.8,s=>at(s,"Sit",s.name,()=>sitOn(s),1.2),.6);
+ near(village.reads,1.8,r=>at(r,"Read","Bookcase",()=>toast(LORE[Math.floor(Math.random()*LORE.length)],true),2));
+ return out;
 }
 function toggleView(){autoFirst=false;firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
 // Standing, crouching or lying down. Jumping gets you up first.
@@ -302,6 +328,7 @@ function updatePlayer(dt){
  avatar.position.copy(player);avatar.rotation.y=facing;avatar.visible=true;
  if(firstPerson){avatar.position.x+=Math.sin(yaw)*.22;avatar.position.z+=Math.cos(yaw)*.22;}
  const tall=hands.eye(hero);hands.restore();
+ const chest=hero?.root.getObjectByName("spine_01")||hero?.root.getObjectByName("spine");chest?.scale.setScalar(1);
  const lying=stance==="lie",eye=lying?.4:stance==="crouch"?tall-.62:tall,rest=bed?bed.y-player.y+.12:.12;
  avatar.rotation.order="YXZ";avatar.rotation.x=lying?-Math.PI/2:0;
  if(lying){
@@ -341,6 +368,7 @@ function updatePlayer(dt){
  const worn=story.worn();
  hands.pose({lying,armed:!!worn.weapon,lantern:worn.hand==="Lantern",hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
  gear.update(hero,player,combat.down,{first:firstPerson,camera});
+ if(seat&&firstPerson){if(chest)chest.scale.setScalar(.001);else avatar.visible=false;}
  // While someone speaks, the camera steps in to face them.
  const who=story.speaker;talkBlend=who?Math.min(1,talkBlend+dt*2.2):0;
  if(who){
@@ -359,12 +387,12 @@ function updatePlayer(dt){
  cull(player.x,player.z);
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
- wild.update(dt,player,time.value,{hour:sky.state.hour,hasFood:story.count("Carrot")+story.count("Loaf of Bread")>0,sneaking:stance!=="stand"});
- story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Mossy Gate.");story.fall();}action=nearbyWork();
- camera.updateMatrixWorld();
+ wild.update(dt,player,time.value,{hour:sky.state.hour,sneaking:stance!=="stand"});
+ story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);updateRelic(time.value);
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Bramblewick.");story.fall();}
+ camera.updateMatrixWorld();action=pointed();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
- aim.update(player);
+ aim.update(player,action);
  waylight(dt,player,ui.goal,ui.waylight);
  grass(player,dt);air(player,sky.state.night);sound.update(player,dt,weather.state,sky.state.night,!!village?.insideHouse(player.x,player.z));
 }
@@ -376,7 +404,7 @@ async function loadForest(){try{manifest=await getManifest();// The grown heroes
  $("#veilText").textContent="Growing the forest…";
  const models=await Promise.all(manifest.models.map(async item=>({id:item.id,height:item.targetHeight,scene:(await loader.loadAsync(ASSET_BASE_URL+item.path)).scene})));
  plant(scene,models);
- $("#veilText").textContent="Raising Mossy Gate…";
+ $("#veilText").textContent="Raising Bramblewick…";
  const kit=Object.fromEntries(await Promise.all((manifest.village||[]).map(async item=>[item.id,simplify((await loader.loadAsync(ASSET_BASE_URL+item.path)).scene)])));
  if(!LAKE){village=buildVillage(scene,kit,heightAt);for(const c of village.chests)story.addChest(kit.Chest_Wood,c.matrix,c.id);}
  (LAKE?[]:STONE_CHESTS).forEach(([x,z],i)=>story.addChest(kit.Chest_Wood,new THREE.Matrix4().makeRotationY(i*1.7).setPosition(x,heightAt(x,z),z),"stone-"+i));
@@ -404,9 +432,8 @@ function targets(){
  return list;
 }
 // In reach it is used; further off, the trail leads you to it.
-const aim=createAim({camera,canvas:renderer.domElement,list:targets,use:t=>{
+const aim=createAim({camera,list:targets,use:t=>{
  if(story.talking)return;
- if(action&&Math.hypot(action.x-t.x,action.z-t.z)<1.5)return explore();
  ui.waymark(t.x,t.z);ui.toast(`${t.name} is out of reach. Trail set.`);}});
 if(LAKE)document.querySelector(".wards").hidden=true;
 loadForest();

@@ -30,8 +30,8 @@ const LAKE_PEOPLE=[
 ].map(p=>({...p,show:[],talk:()=>null}));
 const PEOPLE=LAKE?LAKE_PEOPLE:[
  {model:"Mage",name:"Elder Maren",x:-43,z:50,show:[],talk:()=>{
-  if(!save.guided)return {lines:["Welcome to Mossy Gate, the first village of Greenfields.","Each of us has work for you, one after another. The trail will lead you to the right door.","A task is done when the work is finished and the sand glass has run out. Then report to whoever gave it.","Start with Cobb, down the road by the old cabin."],done:()=>{save.guided=true;}};
-  if(cleared(save))return {lines:["Every chore done and every door in your debt. The gate to Thornwood Pass is open."]};
+  if(!save.guided)return {lines:["Welcome to Bramblewick, the first village of Verdanne.","Each of us has work for you, one after another. The trail will lead you to the right door.","A task is done when the work is finished and the sand glass has run out. Then report to whoever gave it.","Start with Cobb, down the road by the old cabin."],done:()=>{save.guided=true;}};
+  if(cleared(save))return {lines:["Every chore done and every door in your debt. The gate to Oakhollow Rise is open."]};
   const id=MOSSY.find(t=>!save.done?.[t]);
   if(restLeft(save)&&!save[id])return {lines:["Nothing more for now. Walk the village, trade, feed the beasts. There will be work again soon."]};
   return {lines:[`${MOSSY.filter(t=>save.done?.[t]).length} of 5 tasks done. ${TASKS[id].giver} is the one to see.`]};}},
@@ -80,9 +80,9 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
    const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p?.x??x,z:p?.z??z};},list=[];
    if(LAKE){for(const id in TASKS){if(TASKS[id].map!=="lake")continue;const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}return list;}
  const guide=!save.guided&&!save.wood&&!save.done?.wood;
-   if(guide)return [{id:"guide",title:"Meet Elder Maren",detail:"She waits in Mossy Gate.",...at("Elder Maren")}];
+   if(guide)return [{id:"guide",title:"Meet Elder Maren",detail:"She waits in Bramblewick.",...at("Elder Maren")}];
    for(const id of MOSSY){const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}
-   if(cleared(save))list.push({id:"gate",title:"Mossy Gate complete",detail:`${VILLAGES.pines} is open to the north.`,x:-5,z:-48});
+   if(cleared(save))list.push({id:"gate",title:"Bramblewick complete",detail:`${VILLAGES.pines} is open to the north.`,x:-5,z:-48});
    return list;
   },
   finished:()=>Object.keys(TASKS).filter(id=>save.done?.[id]).map(id=>TASKS[id].title),
@@ -117,18 +117,17 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
    }));
   },
   // What the action button would do here.
-  target(x,z){
-   const near=(list,r)=>list.find(o=>Math.hypot(x-o.x,z-o.z)<r);
-   const person=near(people,2.8);if(person)return {kind:"talk",label:"Talk",name:person.name,x:person.x,y:person.root.position.y+2.5,z:person.z,run:()=>{
+  // Everyone and every chest close enough to deal with.
+  options(x,z){
+   const near=(list,r)=>list.filter(o=>Math.hypot(x-o.x,z-o.z)<r);
+   return [...near(people,2.8).map(person=>({kind:"talk",label:"Talk",name:person.name,x:person.x,lo:person.root.position.y+.2,y:person.root.position.y+2.5,z:person.z,run:()=>{
     const now=context(),job=taskOf(person.name),quest=job?taskTalk(save,job):person.talk();
     if(person.stall)return (talking=person,converse(person.name,["Rods, picks and draughts. Look all you like."],()=>trade(person.name,()=>{talking=null;})));
     const{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
     talking=person;converse(person.name,lines,()=>{done?.();commit();
      // Traders open their counter after a word, but not from their beds.
-     if(!quest&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}};
-   const chest=near(chests.filter(c=>!c.open),2.3);
-   if(chest)return {kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}};
-   return null;
+     if(!quest&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}})),
+   ...near(chests.filter(c=>!c.open),2.3).map(chest=>({kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}}))];
   },
   update(player,dt,hour,{swinging=false,locked=[]}={}){
    // Shelves refill every dawn.

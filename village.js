@@ -1,11 +1,11 @@
-// Mossy Gate village and the Watcher's cabin, assembled from modular kit pieces.
+// Bramblewick village and the Watcher's cabin, assembled from modular kit pieces.
 import * as THREE from "three";
 import { addBox } from "./world.js";
 
 export const VILLAGE={x:-45,z:40};
 // rot = quarter turns; the door faces +z when rot is 0.
 export const HOUSES=[
- {name:"THE HOLLOW INN",x:-45,z:26,w:10,d:10,rot:0,wall:"Plaster",chimney:true,items:[
+ {name:"THE BRAMBLE INN",x:-45,z:26,w:10,d:10,rot:0,wall:"Plaster",chimney:true,items:[
   // The counter, with stools before it and the stores behind.
   ["Table_Large",-1.2,-2.2],["Table_Large",1.2,-2.2],["Mug",-1,-2.2,.81],["Mug",.6,-2.2,.81],["CandleStick_Triple",1.6,-2.2,.81],["Stool",-2,-1.1],["Stool",-.4,-1.1],["Stool",1.2,-1.1],
   ["Barrel",4.2,-4.3],["Barrel",3.3,-4.3],["Barrel_Apples",2.3,-4.3],["Cabinet",-3.6,-4.5],["Cauldron",4,-2.4],
@@ -172,18 +172,14 @@ export function buildVillage(scene,models,heightAt){
     if(Math.abs(along)<d.half&&Math.abs(depth)<.38&&Math.abs(depth)<Math.abs((fromX-d.x)*d.nx+(fromZ-d.z)*d.nz))return true;}
    return houses.some(h=>{if(!this.locked.includes(h.name))return false;const b=h.box,within=(px,pz)=>px>b.min.x-.25&&px<b.max.x+.25&&pz>b.min.z-.25&&pz<b.max.z+.25;return within(x,z)&&!within(fromX,fromZ);});},
   knockAt(x,z){const d=doors.find(d=>this.locked.includes(d.name)&&Math.hypot(x-d.x,z-d.z)<1.8&&!this.insideHouse(x,z));return d&&{name:d.name,x:d.x,y:2.4,z:d.z};},
-  // The door in reach, to open or shut.
-  doorAt(x,z){
-   let door=null,best=2.1;for(const d of doors){const g=Math.hypot(x-d.x,z-d.z);if(g<best){best=g;door=d;}}
-   if(!door||(this.locked.includes(door.name)&&!this.insideHouse(x,z)))return null;
-   return {kind:"open",label:door.want?"Close":"Open",name:door.gate?"Paddock gate":"Door",x:door.x,y:door.gate?heightAt(door.x,door.z)+1.6:2.4,z:door.z,shut:door.open<.6,run:()=>{door.want=!door.want;}};
+  // Doors in reach, to open or shut.
+  doorsAt(x,z){
+   return doors.filter(d=>Math.hypot(x-d.x,z-d.z)<2.1&&!(this.locked.includes(d.name)&&!this.insideHouse(x,z))).map(door=>({kind:"open",label:door.want?"Close":"Open",name:door.gate?"Paddock gate":"Door",x:door.x,y:door.gate?heightAt(door.x,door.z)+1.6:2.4,z:door.z,shut:door.open<.6,run:()=>{door.want=!door.want;}}));
   },
   // Indoors and beside a window: offer to open or close it.
-  windowAt(x,z){
-   const house=this.insideHouse(x,z);if(!house)return null;
-   let w=null,best=2.3;for(const o of windows){const d=Math.hypot(x-o.x,z-o.z);if(d<best){best=d;w=o;}}
-   if(!w||(dark>.5&&!w.open))return null;
-   return {kind:"open",label:w.open?"Close":"Open",name:"Window",x:w.x,y:w.y+.8,z:w.z,run:()=>{w.open=!w.open;}};
+  windowsAt(x,z){
+   if(!this.insideHouse(x,z))return [];
+   return windows.filter(w=>Math.hypot(x-w.x,z-w.z)<2.3&&!(dark>.5&&!w.open)).map(w=>({kind:"open",label:w.open?"Close":"Open",name:"Window",x:w.x,lo:w.y-.7,y:w.y+.8,z:w.z,run:()=>{w.open=!w.open;}}));
   },
   insideHouse:(x,z)=>houses.find(h=>x>h.box.min.x&&x<h.box.max.x&&z>h.box.min.z&&z<h.box.max.z),
   update(x,z,dt,inside,firstPerson,walkers=[]){

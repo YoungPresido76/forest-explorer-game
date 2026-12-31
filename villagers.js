@@ -1,4 +1,4 @@
-// A day in Mossy Gate: villagers work, trade, gossip, drink at the inn and sleep.
+// A day in Bramblewick: villagers work, trade, gossip, drink at the inn and sleep.
 import * as THREE from "three";
 import { groundAt } from "./nature.js";
 import { hitsWall } from "./world.js";

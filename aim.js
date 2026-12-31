@@ -1,35 +1,29 @@
-// The crosshair: aim at (or tap) something to see what it is, then use it.
+// The crosshair: what it rests on is what the action button uses.
 import * as THREE from "three";
 const v=new THREE.Vector3();
-export function createAim({camera,canvas,list,use}){
+export function createAim({camera,list,use}){
  const cross=document.createElement("div");cross.id="cross";
  const pick=document.createElement("button");pick.id="pick";pick.hidden=true;
  document.querySelector("#hud").append(cross,pick);
- let current=null,down=null;
- // The thing drawn closest to a point on screen, within a radius.
- function nearest(sx,sy,radius,player){
-  let best=null,gap=radius;
+ let far=null;
+ // Something further off that you are looking at: tap its name to set the trail.
+ function nearest(player){
+  let best=null,gap=60;
   for(const t of list()){
-   const far=Math.hypot(t.x-player.x,t.z-player.z);if(far>25)continue;
+   const d=Math.hypot(t.x-player.x,t.z-player.z);if(d<3||d>25)continue;
    v.set(t.x,t.y,t.z).project(camera);if(v.z>1)continue;
-   const g=Math.hypot((v.x+1)/2*innerWidth-sx,(1-v.y)/2*innerHeight-sy);
-   if(g<gap){gap=g;best={...t,far};}
+   const g=Math.hypot((v.x+1)/2*innerWidth-innerWidth/2,(1-v.y)/2*innerHeight-innerHeight*.45);
+   if(g<gap){gap=g;best={...t,far:d};}
   }
   return best;
  }
- let at={x:0,z:0};
- pick.addEventListener("click",()=>current&&use(current));
- canvas.addEventListener("pointerdown",e=>down={x:e.clientX,y:e.clientY,t:performance.now()});
- canvas.addEventListener("pointerup",e=>{
-  // A short still touch is a tap; anything else is looking around.
-  if(!down||performance.now()-down.t>300||Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)return;
-  const hit=nearest(e.clientX,e.clientY,60,at);if(hit)use(hit);
- });
+ pick.addEventListener("click",()=>far&&use(far));
  return {
-  update(player){
-   at=player;current=nearest(innerWidth/2,innerHeight*.45,75,player);
-   cross.classList.toggle("on",!!current);pick.hidden=!current;
-   if(current){const text=`${current.name} · ${Math.round(current.far)} paces`;if(pick.textContent!==text)pick.textContent=text;}
+  update(player,action){
+   const aimed=action?.name?action:null;far=aimed?null:nearest(player);
+   cross.classList.toggle("on",!!(aimed||far));
+   const text=aimed?`${aimed.label} · ${aimed.name}`:far?`${far.name} · ${Math.round(far.far)} paces`:"";
+   pick.hidden=!text;if(text&&pick.textContent!==text)pick.textContent=text;
   }
  };
 }

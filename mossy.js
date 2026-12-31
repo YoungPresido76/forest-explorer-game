@@ -1,4 +1,4 @@
-// What Mossy Gate needs on the ground: the arch, the vegetable patch, the water run,
+// What Bramblewick needs on the ground: the arch, the vegetable patch, the water run,
 // and the boundary stakes and gates between villages.
 import * as THREE from "three";
 import { LIMIT, PATHS, heightAt, pathDist, riverDist, addObstacle } from "./world.js";
