@@ -14,12 +14,12 @@ const KINDS={stag:{size:2.6,walk:1,run:6,shy:9},deer:{size:1.9,walk:1,run:6.5,sh
  cow:{size:1.9,walk:.6,run:1.6,shy:0},horse:{size:2.4,walk:1,run:3,shy:0},dog:{size:.95,walk:1.3,run:5,shy:0,pet:true}};
 // [kind, x, z, how far it wanders]
 const HERD=[["stag",-34,-70,14],["deer",-30,-66,12],["deer",-39,-74,12],["deer",22,96,14],["stag",-24,90,12],["fox",-6,-34,16],["fox",40,62,14],
- ["cow",-74,50,3.5],["cow",-70,55,3.5],["horse",-75,55,3],["horse",-69,49,3],["dog",-44,45,9]];
+ ["cow",-74,50,3.5],["cow",-70,55,3.5],["horse",-75,55,3],["horse",-69,49,3],["dog",-44,45,9],["deer",-30,-30,10],["deer",-46,-6,9]];
 // Where each log lies: [from x, z, to x, z]
 const LOGS=[[-18.95,15.2,-18.95,16.8],[-18,14.15,-15.3,14.3],[-15.1,16.75,-17.15,18.15]];
 
 const GAME=["stag","deer"],HUNGRY=["cow","horse","dog"],FOOD=["Carrot","Loaf of Bread"];
-export function createWild(scene){
+export function createWild(scene,roams=()=>true){
  const beasts=[],hearts=[];
  const heartMap=(()=>{const c=document.createElement("canvas");c.width=c.height=64;const g=c.getContext("2d");g.font="48px serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#ff6b7d";g.fillText("\u2665",32,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
  // ---- fallen logs round the fire ----
@@ -46,7 +46,7 @@ export function createWild(scene){
  // Move if the way is clear of trees, walls and water.
  function step(b,heading,speed,dt){
   for(const off of[0,.7,-.7,1.5,-1.5]){const a=heading+off,x=b.x+Math.sin(a)*speed*dt,z=b.z+Math.cos(a)*speed*dt;
-   if(collides(x,z)||riverDist(x,z)<4.6)continue;b.x=x;b.z=z;
+   if(collides(x,z)||riverDist(x,z)<4.6||GAME.includes(b.id)&&!roams(b.x,b.z,x,z))continue;b.x=x;b.z=z;
    b.root.rotation.y+=Math.atan2(Math.sin(a-b.root.rotation.y),Math.cos(a-b.root.rotation.y))*Math.min(1,dt*7);return true;}
   return false;
  }
@@ -63,7 +63,7 @@ export function createWild(scene){
    }
   },
  // Deer for the hunting task.
-  prey(x,z,reach=Infinity){let best=null,gap=reach;for(const b of beasts){if(!GAME.includes(b.id)||b.dead>0)continue;const g=Math.hypot(x-b.x,z-b.z);if(g<gap){gap=g;best=b;}}return best;},
+  prey(x,z,reach=Infinity,only=()=>true){let best=null,gap=reach;for(const b of beasts){if(!GAME.includes(b.id)||b.dead>0||!only(b))continue;const g=Math.hypot(x-b.x,z-b.z);if(g<gap){gap=g;best=b;}}return best;},
   get deer(){return beasts.filter(b=>GAME.includes(b.id)&&!(b.dead>0)&&b.root.visible);},
   // True when the blow brings it down. One is enough if it never saw you coming.
   strike(b){

@@ -24,7 +24,9 @@ const ALIAS={Gallop:"Run",Idle_HitReact1:"Hit"};
 const LAKE_SPAWNS=[["orc_raider",64,56],["orc_raider",74,54],["dead_man",70,62],["dead_woman",77,62],["orc_raider",68,38],["orc_brute",0,94],["wolf",-48,-44],["wolf",44,-76]];
 const SPAWNS=LAKE?LAKE_SPAWNS:[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["dead_woman",90,-10],["dead_man",97,-27],["dead_man",86,2],["dead_woman",108,-14],
  ["orc_raider",-78,20],["orc_raider",-94,-8],["orc_brute",-104,18],["orc_raider",-99,26],["orc_raider",-88,4],
- ["wolf",-14,-78],["wolf",-19,-82],["wolf",-30,-104],["wolf",-6,96],["wolf",-11,101],["wolf",54,70]];
+ ["wolf",-14,-78],["wolf",-19,-82],["wolf",-30,-104],["wolf",-6,96],["wolf",-11,101],["wolf",54,70],
+ // Mossy Gate's own pack, across the stream.
+ ["wolf",40,-38],["wolf",38,-28],["wolf",36,-45]];
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 

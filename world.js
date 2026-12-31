@@ -12,11 +12,11 @@ let seed=1337;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const rand=(a,b)=>a+rnd()*(b-a);
 
 const FOREST_ZONES=[
- {id:"hollow",name:"THE GREENHOLLOW",x:0,z:0,ground:0x587a43,sky:0x9fc0ae},
- {id:"pines",name:"FROSTPINE REACH",x:-20,z:-105,ground:0x40604c,sky:0x8ba3ad},
- {id:"twisted",name:"THE TWISTED GROVE",x:-105,z:10,ground:0x4a4f45,sky:0x6f6a86},
- {id:"marsh",name:"ASHEN MARSH",x:100,z:-20,ground:0x55503f,sky:0x8a8378},
- {id:"meadow",name:"SUNFALL MEADOW",x:0,z:105,ground:0x748a45,sky:0xc2b79a}
+ {id:"hollow",name:"MOSSY GATE",x:0,z:0,ground:0x587a43,sky:0x9fc0ae},
+ {id:"pines",name:"THORNWOOD PASS",x:-20,z:-105,ground:0x40604c,sky:0x8ba3ad},
+ {id:"twisted",name:"ROOT LABYRINTH",x:-105,z:10,ground:0x4a4f45,sky:0x6f6a86},
+ {id:"marsh",name:"SUNKEN ALTAR",x:100,z:-20,ground:0x55503f,sky:0x8a8378},
+ {id:"meadow",name:"THE DEEP HOLLOW",x:0,z:105,ground:0x748a45,sky:0xc2b79a}
 ];
 const LAKE_ZONES=[
  {id:"arch",name:"EMBER ARCH",x:-75,z:40,ground:0x7a5a44,sky:0xc99c86},

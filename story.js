@@ -10,10 +10,13 @@ import { LAKE } from "./realm.js";
 import { ITEMS } from "./gear.js";
 import { isNight } from "./villagers.js";
 
+import { MOSSY, VILLAGES, cleared } from "./villages.js";
 import { TASKS, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
 function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
+// The first village replaced the early test tasks: start them afresh once.
+if(!save.village1){delete save.wood;delete save.hunt;delete save.done?.wood;delete save.done?.hunt;save.village1=1;}
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save));}catch{}};
 
 const STONES=LAKE?[]:[{id:"pines",name:"Frostpine",x:-20,z:-122},{id:"grove",name:"Grove",x:-112,z:8},{id:"marsh",name:"Marsh",x:106,z:-22},{id:"meadow",name:"Sunfall",x:0,z:116}];
@@ -27,15 +30,11 @@ const LAKE_PEOPLE=[
 ].map(p=>({...p,show:[],talk:()=>null}));
 const PEOPLE=LAKE?LAKE_PEOPLE:[
  {model:"Mage",name:"Elder Maren",x:-43,z:50,show:[],talk:()=>{
-  if(save.stage===0)return {lines:["A traveller. Good. Few walk the trails now.","Four old stones ward this valley: north in the pines, west in the grove, east in the marsh and south in the meadow.","Visit each one and tell me they still stand."],done:()=>{save.stage=save.seen.length===4?2:1;}};
-  if(save.stage===1)return {lines:[`You have seen ${save.seen.length} of the four stones. The trails and your map will lead you.`]};
-  if(save.stage===2)return {lines:["All four still stand? Then there is time yet.","Take this. You have earned it, and Hollowmere will remember."],done:()=>{save.stage=3;save.gold+=100;save.items.push("Warden's Token");}};
-  return null;}},
- {model:"Barbarian",name:"Borin the Smith",x:-56.5,z:44,show:[],talk:()=>{
-  if(save.bounty===0)return {lines:["Forge has been cold since the iron stopped coming.","The dead walk in Ashen Marsh, east over the bridge. Put five of them down and I'll make it worth your while."],done:()=>{save.bounty=1;save.kills=0;}};
-  if(save.bounty===1&&save.kills<5)return {lines:[`${save.kills} of five. Keep your feet moving when they reach for you.`]};
-  if(save.bounty===1)return {lines:["Five! Here's your coin, and a whetstone. Your blows will bite harder now."],done:()=>{save.bounty=2;save.gold+=80;save.items.push("Borin's Whetstone");}};
-  return null;}},
+  if(!save.guided)return {lines:["Welcome to Mossy Gate, the first village of Greenfields.","Each of us has work for you, one after another. The trail will lead you to the right door.","A task is done when the work is finished and the sand glass has run out. Then report to whoever gave it.","Start with Cobb, down the road by the old cabin."],done:()=>{save.guided=true;}};
+  if(cleared(save))return {lines:["Every chore done and every door in your debt. The gate to Thornwood Pass is open."]};
+  const id=MOSSY.find(t=>!save.done?.[t]);
+  return {lines:[`${MOSSY.filter(t=>save.done?.[t]).length} of 5 tasks done. ${TASKS[id].giver} is the one to see.`]};}},
+ {model:"Barbarian",name:"Borin the Smith",x:-56.5,z:44,show:[],talk:()=>null},
  {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>null},
  {model:"Rogue",name:"Tam",x:-48.4,z:44,show:[],talk:()=>null},
  ...[["Sylwen",-38.8,46.4],["Ghol",-28,33],["Arel",1,12],["Nessa",-64.4,52],["Cobb",-8,-8]].map(([name,x,z])=>({model:name,name,x,z,show:[],talk:()=>null}))
@@ -73,21 +72,18 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   get chests(){return chests;},
   stones:STONES,
   // Elder Maren and Borin have a mark over them when they have something for you.
-  hasNews:name=>taskOf(name)?["none","ready"].includes(status(save,taskOf(name)).state)&&(!TASKS[taskOf(name)].after||!!save.done?.[TASKS[taskOf(name)].after]):name==="Elder Maren"?save.stage===0||save.stage===2:name==="Borin the Smith"?save.bounty===0||(save.bounty===1&&save.kills>=5):false,
+  hasNews:name=>taskOf(name)?["none","ready"].includes(status(save,taskOf(name)).state)&&(!TASKS[taskOf(name)].after||!!save.done?.[TASKS[taskOf(name)].after]):name==="Elder Maren"&&!save.guided,
   // Every open task, the first one being the one the trail leads to.
   objectives(x,z){
    const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p?.x??x,z:p?.z??z};},list=[];
    if(LAKE){for(const id in TASKS){if(TASKS[id].map!=="lake")continue;const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}return list;}
-   if(save.stage===0)list.push({id:"stones",title:"Meet Elder Maren",detail:"She waits in Hollowmere.",...at("Elder Maren")});
-   else if(save.stage===1){const left=STONES.filter(s=>!save.seen.includes(s.id)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
-    list.push({id:"stones",title:`The ${left[0].name} stone`,detail:`${save.seen.length} of 4 ward stones found`,x:left[0].x,z:left[0].z});}
-   else if(save.stage===2)list.push({id:"stones",title:"Return to Elder Maren",detail:"All four stones still stand.",...at("Elder Maren")});
-   if(save.bounty===1)list.push(save.kills<5?{id:"bounty",title:"Thin the marsh dead",detail:`${save.kills} of 5 walking dead`,x:84,z:-20}:{id:"bounty",title:"Return to Borin",detail:"Five of the dead are down.",...at("Borin the Smith")});
-   else if(save.bounty===0&&save.stage>0)list.push({id:"bounty",title:"Borin has work",detail:"The smith waits by his forge.",...at("Borin the Smith")});
-   for(const id in TASKS){if(TASKS[id].map)continue;const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.unshift(t);}
+ const guide=!save.guided&&!save.wood&&!save.done?.wood;
+   if(guide)return [{id:"guide",title:"Meet Elder Maren",detail:"She waits in Mossy Gate.",...at("Elder Maren")}];
+   for(const id of MOSSY){const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}
+   if(cleared(save))list.push({id:"gate",title:"Mossy Gate complete",detail:`${VILLAGES.pines} is open to the north.`,x:-5,z:-48});
    return list;
   },
-  finished:()=>[...Object.keys(TASKS).filter(id=>LAKE&&save.done?.[id]).map(id=>TASKS[id].title),save.stage===3&&"The four stones",save.bounty===2&&"The marsh dead"].filter(Boolean),
+  finished:()=>Object.keys(TASKS).filter(id=>save.done?.[id]).map(id=>TASKS[id].title),
   addChest,
   // What is in each slot right now.
   worn(){const e=save.equip,have=i=>i&&(i==="Own Weapon"||save.items.includes(i))?i:null;
@@ -101,8 +97,8 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   sell(item,price){const i=save.items.indexOf(item);if(i<0)return;save.items.splice(i,1);save.gold+=price;commit();},
   // Private homes shut their doors at night, unless you have business that can't wait.
   locked(hour){if(!isNight(hour))return [];const out=["WEAVER'S COTTAGE"];
-   if(!(save.stage===0||save.stage===2))out.push("ELDER'S HOUSE");
-   if(!(save.bounty===1&&save.kills>=5))out.push("THE SMITHY");return out;},
+   if(save.guided)out.push("ELDER'S HOUSE");
+   if(!(save.done?.water&&!save.done?.wolves))out.push("THE SMITHY");return out;},
   knock(door){return door&&{kind:"talk",label:"Knock",name:"Shut for the night",x:door.x,y:door.y,z:door.z,run:()=>toast(draw(door.name,DOOR[door.name]))};},
   use(item){const i=save.items.indexOf(item);if(i<0)return false;save.items.splice(i,1);commit();return true;},
   fall(){save.gold=Math.floor(save.gold*.9);commit();},

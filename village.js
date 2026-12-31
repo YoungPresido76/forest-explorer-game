@@ -1,4 +1,4 @@
-// Hollowmere village and the Watcher's cabin, assembled from modular kit pieces.
+// Mossy Gate village and the Watcher's cabin, assembled from modular kit pieces.
 import * as THREE from "three";
 import { addBox } from "./world.js";
 

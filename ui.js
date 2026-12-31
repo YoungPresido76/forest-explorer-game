@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { ITEMS } from "./gear.js";
 import { LIMIT, ZONES, worldImage, zoneAt } from "./world.js";
+import { VILLAGES, villageAt, isOpen } from "./villages.js";
 import { LAKE } from "./realm.js";
 
 const $=s=>document.querySelector(s), el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -187,10 +188,9 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>
   const cell=600/GRID;
   for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++)if(seen[i*GRID+j]!=="1"){a.fillStyle="#0c0c12c4";a.fillRect(i*cell,j*cell,cell,cell);}
   a.font="italic 27px Cardo, serif";a.textAlign="center";a.textBaseline="middle";a.lineJoin="round";
-  for(const zone of ZONES){const at={arch:[-80,28],hall:[-20,-100],court:[78,-84],keep:[92,58],vault:[0,120],hollow:[-2,-42],pines:[-4,-98],twisted:[-106,-18],marsh:[98,30],meadow:[2,92]}[zone.id],words=title(zone.name).split(" "),last=words.pop(),lines=[words.join(" "),last].filter(Boolean);
+  for(const zone of ZONES){const at={arch:[-80,28],hall:[-20,-100],court:[78,-84],keep:[92,58],vault:[0,120],hollow:[-2,-42],pines:[-4,-98],twisted:[-106,-18],marsh:[98,30],meadow:[2,92]}[zone.id],words=title(zone.name).split(" "),last=words.pop(),lines=[words.join(" "),last,...(!LAKE&&!isOpen(story.state,zone.id)?["(closed)"]:[])].filter(Boolean);
    lines.forEach((text,k)=>{const x=to(at[0]),y=to(at[1])+(k-(lines.length-1)/2)*28;a.lineWidth=5;a.strokeStyle="#0c0c12";a.strokeText(text,x,y);a.fillStyle="#ece3cc";a.fillText(text,x,y);});}
   const pin=(x,z,fill,r)=>{a.beginPath();a.moveTo(to(x),to(z)-r);a.lineTo(to(x)+r*.72,to(z));a.lineTo(to(x),to(z)+r);a.lineTo(to(x)-r*.72,to(z));a.closePath();a.fillStyle=fill;a.fill();a.lineWidth=3;a.strokeStyle="#0c0c12";a.stroke();};
-  for(const s of story.stones)pin(s.x,s.z,story.state.seen.includes(s.id)?"#7ff0d2":"#8d93a8",14);
   if(!LAKE)pin(-45,40,"#ff9a3c",14);
   const g=goal(here.x,here.z);if(g){pin(g.x,g.z,"#7ff0d2",12);a.beginPath();a.arc(to(g.x),to(g.z),20,0,7);a.lineWidth=3;a.strokeStyle="#7ff0d2";a.stroke();}
   a.beginPath();a.arc(to(here.x),to(here.z),9,0,7);a.fillStyle="#fff";a.fill();a.lineWidth=4;a.strokeStyle="#e25b4a";a.stroke();
@@ -230,7 +230,7 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>
    drawDial(player,yaw,current,time);
    const spot=`X ${Math.round(player.x)} · Z ${Math.round(player.z)}`;if($("#coords").textContent!==spot)$("#coords").textContent=spot;
    // Name the place when you arrive somewhere new.
-   const z=zoneAt(player.x,player.z),name=inside?inside.name:!LAKE&&Math.hypot(player.x+45,player.z-40)<26?"Hollowmere":z.name;
+   const z=zoneAt(player.x,player.z),name=inside?inside.name:LAKE?z.name:VILLAGES[villageAt(player.x,player.z)].toUpperCase();
    if(name!==place_){place_=name;$("#placeName").textContent=title(name);if(!inside&&!talk)banner(title(name));}
    const dist=current?Math.round(Math.hypot(current.x-player.x,current.z-player.z)):0;
    $("#goalTitle").textContent=current?.title||"Wander freely";$("#goalDetail").textContent=current?current.detail:"";$("#goalDist").textContent=current&&dist>5?`${dist} paces`:"";

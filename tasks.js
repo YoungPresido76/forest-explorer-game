@@ -1,11 +1,20 @@
 // Timed tasks. A task is complete only when the work is done AND its time has run out,
 // and the reward is paid only when it is handed back to whoever gave it.
 // Each giver lends the tool for the job; a bought one is better and stays yours.
+// A real task takes an hour. Turn TESTING off before release.
+const TESTING=true;
+const HOUR=(TESTING?2:60)*60*1000;
 export const TASKS={
- wood:{giver:"Cobb",need:3,ms:2*60*1000,gold:40,item:"Healing Draught",lent:"Borrowed Axe",own:"Woodsman's Axe",
-  title:"Cut firewood",unit:"trees",ask:"Winter stores are low. Fell 3 of the red-banded trees west of here.",tip:"Take my axe."},
- hunt:{giver:"Arel",need:2,ms:3*60*1000,gold:60,item:"Loaf of Bread",lent:"Borrowed Spear",own:"Hunting Spear",
-  title:"Hunt for the pot",unit:"deer",ask:"The larder is bare. Bring down 2 deer. They graze north in the pines and south in the meadow.",tip:"Take my spear. Crouch, or they will hear you coming."}
+ wood:{giver:"Cobb",need:3,ms:HOUR,gold:40,item:"Healing Draught",lent:"Borrowed Axe",own:"Woodsman's Axe",
+  title:"Cut firewood",unit:"trees",ask:"Mossy Gate's winter stores are low. Fell 3 of the red-banded trees by the old cabin.",tip:"Take my axe."},
+ hunt:{after:"wood",giver:"Arel",need:2,ms:HOUR,gold:60,item:"Loaf of Bread",lent:"Borrowed Spear",own:"Hunting Spear",
+  title:"Hunt for the pot",unit:"deer",ask:"The larder is bare. Bring down 2 deer in the woods west of here.",tip:"Take my spear. Crouch, or they will hear you coming."},
+ harvest:{after:"hunt",giver:"Nessa",need:6,ms:HOUR,gold:50,item:"Loaf of Bread",
+  title:"Bring in the harvest",unit:"vegetables",ask:"The beds by the paddock are ready. Pull all 6 before they spoil.",tip:"Your hands will do."},
+ water:{after:"harvest",giver:"Ilsa the Innkeeper",need:3,ms:HOUR,gold:60,item:"Healing Draught",
+  title:"Water for the inn",unit:"buckets",ask:"My trough is dry. Carry 3 buckets up from the stream, east of the village road.",tip:"Fill at the wooden step, then pour into the trough by my door."},
+ wolves:{after:"water",giver:"Borin the Smith",need:3,ms:HOUR,gold:100,item:"Borin's Whetstone",
+  title:"Drive off the wolves",unit:"wolves",ask:"Wolves den across the stream, north-east. Put 3 of them down before they reach us.",tip:"Eat first. Watch your health."}
 };
 // Crystal Lake's five regions, unlocked in order as in the app.
 const MIN=60*1000;
@@ -36,7 +45,10 @@ function handIn(save,id){
  if([task.lent,task.own].includes(save.equip?.weapon))delete save.equip.weapon;
 }
 export function talk(save,id,now=Date.now()){
- const task=TASKS[id],s=status(save,id,now),of=`${s.count} of ${task.need} ${task.unit}`;
+ const task=TASKS[id];
+ // Finished work, or work not yet on offer, leaves people free for small talk.
+ if(!task.map&&(save.done?.[id]||task.after&&!save.done?.[task.after]))return null;
+ const s=status(save,id,now),of=`${s.count} of ${task.need} ${task.unit}`;
  if(task.after&&!save.done?.[task.after])return {lines:[`Not yet. Finish with ${TASKS[task.after].giver} first.`]};
  if(s.state==="none")return {lines:[task.ask,`${task.tip} You have ${clockText(task.ms)} on the sand glass. Come back when the work is done and the sand has run out.`],done:()=>{save[id]={ends:Date.now()+task.ms,felled:[]};takeTool(save,id);}};
  if(s.state==="working")return {lines:[s.left?`${of} so far, ${clockText(s.left)} on the glass.`:`The sand has run out, but only ${of}. Finish the job.`]};
@@ -47,7 +59,7 @@ export function progress(save,id,key){const t=save[id];if(!t||t.felled.includes(
 export function objective(save,id,giver,target){
  const task=TASKS[id],s=status(save,id);
  // At the lake the trail leads to whoever has the next region's task.
- if(s.state==="none")return task.map==="lake"&&!save.done?.[id]&&(!task.after||save.done?.[task.after])?{id,title:task.title,detail:`Speak to ${task.giver}`,...giver}:null;
+ if(s.state==="none")return !save.done?.[id]&&(!task.after||save.done?.[task.after])?{id,title:task.title,detail:`Speak to ${task.giver}`,...giver}:null;
  const time=s.left?`${clockText(s.left)} left`:"time is up";
  if(s.state==="working")return {id,title:task.title,detail:`${s.count} of ${task.need} ${task.unit}, ${time}`,...(target||giver)};
  if(s.state==="waiting")return {id,title:"Wait for the sand glass",detail:`Work done, ${time}`,...giver};
