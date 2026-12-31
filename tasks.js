@@ -4,6 +4,9 @@
 // A real task takes an hour. Turn TESTING off before release.
 const TESTING=true;
 const HOUR=(TESTING?2:60)*60*1000;
+// Free time after a hand-in before the next task is offered, so a state takes days, not hours.
+export const REST=(TESTING?1:2*60)*60*1000;
+export const restLeft=(save,now=Date.now())=>Math.max(0,(save.restUntil||0)-now);
 export const TASKS={
  wood:{giver:"Cobb",need:3,ms:HOUR,gold:40,item:"Healing Draught",lent:"Borrowed Axe",own:"Woodsman's Axe",
   title:"Cut firewood",unit:"trees",ask:"Mossy Gate's winter stores are low. Fell 3 of the red-banded trees by the old cabin.",tip:"Take my axe."},
@@ -25,7 +28,7 @@ Object.assign(TASKS,{
  keep:{map:"lake",after:"court",giver:"Captain Rusk",need:4,ms:3*MIN,gold:160,item:"Healing Draught",title:"The Ashen Keep: clear it",unit:"foes",ask:"Raiders hold my keep. Put 4 of them down.",tip:"Watch your health."},
  vault:{map:"lake",after:"keep",giver:"Seer Aluin",need:1,ms:3*MIN,gold:300,item:"Moonstone",title:"Pyroclast Vault: the brute",unit:"brute",ask:"Something huge guards the vault door. End it.",tip:"Bring every draught you own."}
 });
-export const clockText=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;};
+export const clockText=ms=>{const s=Math.max(0,Math.ceil(ms/1000));if(s>=3600)return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;};
 export const taskOf=name=>Object.keys(TASKS).find(id=>TASKS[id].giver===name);
 export function status(save,id,now=Date.now()){
  const t=save[id];if(!t)return {state:"none",count:0,left:0};
@@ -40,7 +43,7 @@ export function takeTool(save,id){
 }
 function handIn(save,id){
  const task=TASKS[id];if(status(save,id).state!=="ready")return;
- delete save[id];(save.done??={})[id]=true;save.gold+=task.gold;save.items.push(task.item);
+ delete save[id];(save.done??={})[id]=true;if(!task.map)save.restUntil=Date.now()+REST;save.gold+=task.gold;save.items.push(task.item);
  save.items=save.items.filter(i=>i!==task.lent);
  if([task.lent,task.own].includes(save.equip?.weapon))delete save.equip.weapon;
 }
@@ -49,6 +52,7 @@ export function talk(save,id,now=Date.now()){
  // Finished work, or work not yet on offer, leaves people free for small talk.
  if(!task.map&&(save.done?.[id]||task.after&&!save.done?.[task.after]))return null;
  const s=status(save,id,now),of=`${s.count} of ${task.need} ${task.unit}`;
+ if(!task.map&&s.state==="none"&&restLeft(save,now))return null;
  if(task.after&&!save.done?.[task.after])return {lines:[`Not yet. Finish with ${TASKS[task.after].giver} first.`]};
  if(s.state==="none")return {lines:[task.ask,`${task.tip} You have ${clockText(task.ms)} on the sand glass. Come back when the work is done and the sand has run out.`],done:()=>{save[id]={ends:Date.now()+task.ms,felled:[]};takeTool(save,id);}};
  if(s.state==="working")return {lines:[s.left?`${of} so far, ${clockText(s.left)} on the glass.`:`The sand has run out, but only ${of}. Finish the job.`]};
@@ -59,7 +63,7 @@ export function progress(save,id,key){const t=save[id];if(!t||t.felled.includes(
 export function objective(save,id,giver,target){
  const task=TASKS[id],s=status(save,id);
  // At the lake the trail leads to whoever has the next region's task.
- if(s.state==="none")return !save.done?.[id]&&(!task.after||save.done?.[task.after])?{id,title:task.title,detail:`Speak to ${task.giver}`,...giver}:null;
+ if(s.state==="none")return !save.done?.[id]&&(task.map||!restLeft(save))&&(!task.after||save.done?.[task.after])?{id,title:task.title,detail:`Speak to ${task.giver}`,...giver}:null;
  const time=s.left?`${clockText(s.left)} left`:"time is up";
  if(s.state==="working")return {id,title:task.title,detail:`${s.count} of ${task.need} ${task.unit}, ${time}`,...(target||giver)};
  if(s.state==="waiting")return {id,title:"Wait for the sand glass",detail:`Work done, ${time}`,...giver};

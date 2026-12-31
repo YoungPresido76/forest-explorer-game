@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { ITEMS } from "./gear.js";
 import { LIMIT, ZONES, worldImage, zoneAt } from "./world.js";
+import { clockText } from "./tasks.js";
 import { VILLAGES, villageAt, isOpen } from "./villages.js";
 import { LAKE } from "./realm.js";
 
@@ -233,7 +234,7 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>
    const z=zoneAt(player.x,player.z),name=inside?inside.name:LAKE?z.name:VILLAGES[villageAt(player.x,player.z)].toUpperCase();
    if(name!==place_){place_=name;$("#placeName").textContent=title(name);if(!inside&&!talk)banner(title(name));}
    const dist=current?Math.round(Math.hypot(current.x-player.x,current.z-player.z)):0;
-   $("#goalTitle").textContent=current?.title||"Wander freely";$("#goalDetail").textContent=current?current.detail:"";$("#goalDist").textContent=current&&dist>5?`${dist} paces`:"";
+   $("#goalTitle").textContent=current?.title||"Wander freely";$("#goalDetail").textContent=current?current.detail:story.resting?`Free time. More work in ${clockText(story.resting)}`:"";$("#goalDist").textContent=current&&dist>5?`${dist} paces`:"";
    // One button, many uses: fight when foes are close, otherwise do what is in reach.
    const danger=combat.foes.some(f=>Math.hypot(f.x-player.x,f.z-player.z)<6);
    let near=null;if(!action&&!danger)near=poi.find(p=>Math.hypot(player.x-p.x,player.z-p.z)<6);

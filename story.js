@@ -11,7 +11,7 @@ import { ITEMS } from "./gear.js";
 import { isNight } from "./villagers.js";
 
 import { MOSSY, VILLAGES, cleared } from "./villages.js";
-import { TASKS, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
+import { TASKS, restLeft, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
 function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
@@ -33,6 +33,7 @@ const PEOPLE=LAKE?LAKE_PEOPLE:[
   if(!save.guided)return {lines:["Welcome to Mossy Gate, the first village of Greenfields.","Each of us has work for you, one after another. The trail will lead you to the right door.","A task is done when the work is finished and the sand glass has run out. Then report to whoever gave it.","Start with Cobb, down the road by the old cabin."],done:()=>{save.guided=true;}};
   if(cleared(save))return {lines:["Every chore done and every door in your debt. The gate to Thornwood Pass is open."]};
   const id=MOSSY.find(t=>!save.done?.[t]);
+  if(restLeft(save)&&!save[id])return {lines:["Nothing more for now. Walk the village, trade, feed the beasts. There will be work again soon."]};
   return {lines:[`${MOSSY.filter(t=>save.done?.[t]).length} of 5 tasks done. ${TASKS[id].giver} is the one to see.`]};}},
  {model:"Barbarian",name:"Borin the Smith",x:-56.5,z:44,show:[],talk:()=>null},
  {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>null},
@@ -72,7 +73,8 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   get chests(){return chests;},
   stones:STONES,
   // Elder Maren and Borin have a mark over them when they have something for you.
-  hasNews:name=>taskOf(name)?["none","ready"].includes(status(save,taskOf(name)).state)&&(!TASKS[taskOf(name)].after||!!save.done?.[TASKS[taskOf(name)].after]):name==="Elder Maren"&&!save.guided,
+  hasNews:name=>taskOf(name)?["none","ready"].includes(status(save,taskOf(name)).state)&&!(status(save,taskOf(name)).state==="none"&&restLeft(save))&&(!TASKS[taskOf(name)].after||!!save.done?.[TASKS[taskOf(name)].after]):name==="Elder Maren"&&!save.guided,
+  get resting(){return restLeft(save);},
   // Every open task, the first one being the one the trail leads to.
   objectives(x,z){
    const at=name=>{const p=people.find(p=>p.name===name)||PEOPLE.find(p=>p.name===name);return {x:p?.x??x,z:p?.z??z};},list=[];
