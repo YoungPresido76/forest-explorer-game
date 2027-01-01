@@ -4,7 +4,7 @@ const URL_="https://gnobzfxtxrtcxfhhfjni.supabase.co";
 const KEY="sb_publishable_bW_sMNelNu6nviMIBWPiNQ_8ZiT4mLN"; // publishable: safe in the browser
 export const hosted=location.pathname.includes("/exploration-3d/");
 
-const session=hosted?import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm").then(async({createClient})=>{
+export const session=hosted?import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm").then(async({createClient})=>{
  const db=createClient(URL_,KEY);
  const {data}=await db.auth.getSession();if(!data.session)return null;
  const {data:row}=await db.from("profiles").select("username,avatar").eq("id",data.session.user.id).maybeSingle();

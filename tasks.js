@@ -8,6 +8,8 @@ const HOUR=(TESTING?5:60)*60*1000;
 // Free time after a hand-in before the next task is offered, so a state takes days, not hours.
 export const REST=(TESTING?1:2*60)*60*1000;
 export const restLeft=(save,now=Date.now())=>Math.max(0,(save.restUntil||0)-now);
+// Set by server.js when Chillverse is holding the timers.
+export const hooks={server:null};
 export const TASKS={
  wood:{giver:"Cobb",need:3,ms:HOUR,gold:40,lent:"Borrowed Axe",own:"Woodsman's Axe",
   title:"Cut firewood",unit:"trees",ask:"Bramblewick's winter stores are low. Fell 3 of the red-banded trees by the old cabin.",tip:"Take my axe."},
@@ -49,34 +51,37 @@ export function takeTool(save,id){
  if(!save.items.includes(tool))save.items.push(tool);
  save.equip??={};save.equip.weapon=tool;return tool;
 }
+export function dropTool(save,id){
+ const task=TASKS[id];save.items=save.items.filter(i=>i!==task.lent);
+ if([task.lent,task.own].includes(save.equip?.weapon))delete save.equip.weapon;
+}
 function handIn(save,id){
  const task=TASKS[id];if(status(save,id).state!=="ready")return;
  delete save[id];(save.done??={})[id]=true;if(!task.map)save.restUntil=Date.now()+REST;save.gold+=task.gold;if(task.item)save.items.push(task.item);
- save.items=save.items.filter(i=>i!==task.lent);
- if([task.lent,task.own].includes(save.equip?.weapon))delete save.equip.weapon;
+ dropTool(save,id);
 }
 // A task not finished before the sand runs out is lost. It is offered again after the usual wait.
 export function expire(save,now=Date.now()){
  for(const id in TASKS){const t=save[id],task=TASKS[id];if(!t||status(save,id,now).state!=="working"||t.ends>now)continue;
   delete save[id];if(!task.map)save.restUntil=now+REST;
-  save.items=save.items.filter(i=>i!==task.lent);
-  if([task.lent,task.own].includes(save.equip?.weapon))delete save.equip.weapon;
+  dropTool(save,id);if(!task.map)hooks.server?.pull();
   return id;}
  return null;
 }
 export function talk(save,id,now=Date.now()){
- const task=TASKS[id];
+ const task=TASKS[id],server=task.map?null:hooks.server;
+ if(server&&!server.ready())return {lines:["Word from Chillverse has not reached us. Check you are signed in and online, then try again."]};
  // Finished work, or work not yet on offer, leaves people free for small talk.
  if(!task.map&&(save.done?.[id]||task.after&&!save.done?.[task.after]))return null;
  const s=status(save,id,now),of=`${s.count} of ${task.need} ${task.unit}`;
  if(!task.map&&s.state==="none"&&restLeft(save,now))return null;
  if(task.after&&!save.done?.[task.after])return {lines:[`Not yet. Finish with ${TASKS[task.after].giver} first.`]};
- if(s.state==="none")return {lines:[task.ask,`${task.tip} You have ${clockText(task.ms)} on the sand glass. Finish before the sand runs out or the task fails, then come back once it has run out.`],done:()=>{save[id]={ends:Date.now()+task.ms,felled:[]};takeTool(save,id);}};
+ if(s.state==="none")return {lines:[task.ask,`${task.tip} You have ${clockText(task.ms)} on the sand glass. Finish before the sand runs out or the task fails, then come back once it has run out.`,...(server?[`It takes ${task.energy} energy and pays ${task.xp} XP.`]:[])],done:()=>{if(server)return server.accept(id);save[id]={ends:Date.now()+task.ms,felled:[]};takeTool(save,id);}};
  if(s.state==="working")return {lines:[`${of} so far, ${clockText(s.left)} on the glass.`]};
  if(s.state==="waiting")return {lines:[`Good work. The glass still has ${clockText(s.left)} to run.`]};
- return {lines:["All accounted for. Here is your pay."],done:()=>handIn(save,id)};
+ return {lines:["All accounted for. Here is your pay."],done:()=>server?server.handIn(id,()=>handIn(save,id)):handIn(save,id)};
 }
-export function progress(save,id,key){const t=save[id];if(!t||t.felled.includes(key)||t.felled.length>=TASKS[id].need)return false;t.felled.push(key);return true;}
+export function progress(save,id,key){const t=save[id];if(!t||t.felled.includes(key)||t.felled.length>=TASKS[id].need)return false;t.felled.push(key);if(!TASKS[id].map)hooks.server?.progress(id,key);return true;}
 export function objective(save,id,giver,target){
  const task=TASKS[id],s=status(save,id);
  // At the lake the trail leads to whoever has the next region's task.

@@ -1,0 +1,68 @@
+// Served by Chillverse, the server holds tasks, timers, rest, energy and XP; the
+// satchel here only mirrors it. Played anywhere else, everything stays on the device.
+import { session, hosted } from "./online.js";
+import { TASKS, hooks, takeTool, dropTool } from "./tasks.js";
+
+const WHY={
+ insufficient_energy:"Not enough energy for this yet.",
+ resting:"It is still free time. Come back later.",
+ task_active:"Finish the task you already have.",
+ out_of_order:"There is other work to finish first.",
+ no_access:"Verdanne is not open to you yet.",
+ not_ready:"That task is not ready to hand in."
+};
+const OFFLINE="Could not reach Chillverse. Try again.";
+
+export function connect(save,commit,toast){
+ if(!hosted)return;
+ let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null;const sent=new Set();
+ // One call at a time, so answers are applied in the order they were asked for.
+ const queue=job=>(chain=chain.then(job).catch(e=>{console.warn("Verdanne",e);toast(WHY[e?.message]||OFFLINE,true);}));
+ async function call(name,args){
+  const {data,error}=await db.rpc(name,args);if(error)throw error;
+  for(const key of data.run?.felled||[])sent.add(data.run.id+JSON.stringify(key));
+  return data;
+ }
+ function apply(data){
+  const offset=Date.now()-Date.parse(data.now),live=data.run,done=new Set(data.done);
+  save.done??={};run=live?{id:live.id,task:live.task}:null;
+  for(const id in data.tasks){
+   const task=TASKS[id];if(!task)continue;
+   const {seconds,energy,xp}=data.tasks[id];Object.assign(task,{ms:seconds*1000,energy,xp});
+   if(done.has(id))save.done[id]=true;else delete save.done[id];
+   if(live?.task!==id&&save[id]){delete save[id];dropTool(save,id);}
+  }
+  if(live){
+   // The same object is kept while the run lasts: the world holds on to it.
+   let held=save[live.task];
+   if(!held||held.run!==live.id){held=save[live.task]={run:live.id,felled:[]};takeTool(save,live.task);}
+   held.ends=Date.parse(live.ends_at)+offset;
+   for(const key of live.felled)if(!held.felled.includes(key))held.felled.push(key);
+  }
+  save.restUntil=data.rest_until?Date.parse(data.rest_until)+offset:0;
+  loaded=true;commit();
+ }
+ // Sends any work the server has not heard about, for instance after a lost signal.
+ async function flush(){
+  const held=run&&save[run.task];if(!held||held.run!==run.id)return;
+  for(const key of held.felled)if(!sent.has(run.id+JSON.stringify(key)))await call("verdanne_progress",{p_task:run.task,p_key:key});
+ }
+ const pull=()=>queue(async()=>{if(!db)return;await flush();apply(await call("verdanne_state"));});
+
+ hooks.server={
+  ready:()=>loaded,
+  pull,
+  accept(id){
+   if(busy)return;busy=true;
+   queue(async()=>{apply(await call("verdanne_accept",{p_task:id}));toast(`${TASKS[id].title}: ${TASKS[id].energy} energy used.`,true);}).then(()=>{busy=false;});
+  },
+  progress(id,key){queue(async()=>{await call("verdanne_progress",{p_task:id,p_key:key});});},
+  handIn(id,reward){
+   if(busy)return;busy=true;
+   queue(async()=>{await flush();const data=await call("verdanne_hand_in",{p_task:id});reward();apply(data);toast(`+${TASKS[id].xp} XP`,true);}).then(()=>{busy=false;});
+  }
+ };
+
+ session.then(s=>{if(!s)return;db=s.db;pull();setInterval(pull,30000);addEventListener("online",pull);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull();});});
+}

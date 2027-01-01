@@ -12,6 +12,7 @@ import { isNight } from "./villagers.js";
 
 import { MOSSY, VILLAGES, ORDER, TASKS_OF, cleared, current } from "./villages.js";
 import { FAR_PEOPLE, CENTRES } from "./verdanne.js";
+import { connect } from "./server.js";
 import { TASKS, restLeft, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
 function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
@@ -58,6 +59,7 @@ function smallTalk(name,{hour,wet,hurt}){
 export function createStory(scene,{toast,reveal,converse,changed,trade,context}){
  const people=[],chests=[],routines=createRoutines();let talking=null;
  const commit=()=>{store();changed();};
+ connect(save,commit,toast);
 
  function addChest(model,matrix,id){
   const root=clone(model);matrix.decompose(root.position,root.quaternion,root.scale);scene.add(root);
