@@ -14,7 +14,7 @@ const KINDS={stag:{size:2.6,walk:1,run:6,shy:9},deer:{size:1.9,walk:1,run:6.5,sh
  cow:{size:1.9,walk:.6,run:1.6,shy:0},horse:{size:2.4,walk:1,run:3,shy:0},dog:{size:.95,walk:1.3,run:5,shy:0}};
 // [kind, x, z, how far it wanders]
 const HERD=[["stag",-34,-70,14],["deer",-30,-66,12],["deer",-39,-74,12],["deer",22,96,14],["stag",-24,90,12],["fox",-6,-34,16],["fox",40,62,14],
- ["cow",-74,50,3.5],["cow",-70,55,3.5],["horse",-75,55,3],["horse",-69,49,3],["dog",-44,45,9],["deer",-30,-30,10],["deer",-46,-6,9]];
+ ["cow",-74,50,3.5],["cow",-70,55,3.5],["horse",-75,55,3],["horse",-69,49,3],["dog",-44,45,9],["deer",-56,112,9],["deer",4,126,10],["deer",-30,-30,10],["deer",-46,-6,9]];
 // Where each log lies: [from x, z, to x, z]
 const LOGS=[[-18.95,15.2,-18.95,16.8],[-18,14.15,-15.3,14.3],[-15.1,16.75,-17.15,18.15]];
 

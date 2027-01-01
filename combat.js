@@ -24,7 +24,7 @@ const ALIAS={Gallop:"Run",Idle_HitReact1:"Hit"};
 const LAKE_SPAWNS=[["orc_raider",64,56],["orc_raider",74,54],["dead_man",70,62],["dead_woman",77,62],["orc_raider",68,38],["orc_brute",0,94],["wolf",-48,-44],["wolf",44,-76]];
 const SPAWNS=LAKE?LAKE_SPAWNS:[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["dead_woman",90,-10],["dead_man",97,-27],["dead_man",86,2],["dead_woman",108,-14],
  ["orc_raider",-78,20],["orc_raider",-94,-8],["orc_brute",-104,18],["orc_raider",-99,26],["orc_raider",-88,4],
- ["wolf",-14,-78],["wolf",-19,-82],["wolf",-30,-104],["wolf",-6,96],["wolf",-11,101],["wolf",54,70],
+ ["wolf",12,-92],["wolf",18,-100],["wolf",8,-106],["wolf",38,104],["wolf",46,110],["wolf",34,112],["wolf",50,100],["wolf",42,120],
  // Bramblewick's own pack, across the stream.
  ["wolf",40,-38],["wolf",38,-28],["wolf",36,-45]];
 const angle=(dx,dz)=>Math.atan2(dx,dz);
@@ -56,7 +56,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
   get maxHealth(){return maxHealth;},
   get ready(){return 1-Math.max(0,cooldown)/span;},
   get hurting(){return down?1:flash;},
-  get foes(){return foes.filter(f=>f.state!=="dead").map(f=>({x:f.x,z:f.z,alert:f.alert}));},
+  get foes(){return foes.filter(f=>f.state!=="dead").map(f=>({type:f.type,x:f.x,z:f.z,alert:f.alert}));},
   heal(amount){health=Math.min(1,health+amount);},
   async load(loadModel){
    const models=Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async id=>[id,await loadModel("enemy:"+id)])));
@@ -67,7 +67,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
     root.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
     const mixer=new THREE.AnimationMixer(root),actions={};for(const clip of gltf.animations){const name=clip.name.split("|").pop();actions[ALIAS[name]||name]=mixer.clipAction(clip);}
     const back=bar(0x1a0f0f,.9,.09,10),fill=bar(0xd9534f,.86,.06,11);scene.add(root,back,fill);
-    const f={kind,root,mixer,actions,back,fill,home:{x,z},alert:false,current:null,cool:0};rise(f);foes.push(f);
+    const f={type:id,kind,root,mixer,actions,back,fill,home:{x,z},alert:false,current:null,cool:0};rise(f);foes.push(f);
    }
   },
   // Start an attack. Returns the direction the hero should face, or null if not ready.

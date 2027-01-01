@@ -98,10 +98,23 @@ export function createRoutines(){
   }
   if((lull-=dt)>0)return;
   for(const a of people)for(const b of people){
-   if(a===b||a.asleep||b.asleep||Math.hypot(a.x-b.x,a.z-b.z)>3.6||Math.hypot(player.x-a.x,player.z-a.z)>18)continue;
+   if(a===b||!DAY[a.name]||!DAY[b.name]||a.asleep||b.asleep||Math.hypot(a.x-b.x,a.z-b.z)>3.6||Math.hypot(player.x-a.x,player.z-a.z)>18)continue;
    chat={a,b,lines:draw("chats",CHATS),i:0,t:0};return;
   }
   lull=2;
+ }
+
+// Neighbours in the far villages work by day and stand by their doors after dark.
+ function simple(p,dt,phase,far,toYou,speaking){
+  const [tx,tz]=phase==="night"?p.home:[p.x0,p.z0],dx=tx-p.x,dz=tz-p.z,len=Math.hypot(dx,dz);
+  let face=p.root.rotation.y,act="Idle";
+  if(far>45){p.x=tx;p.z=tz;}
+  else if(!speaking&&len>.2){const step=Math.min(len,1.35*dt);p.x+=dx/len*step;p.z+=dz/len*step;face=Math.atan2(dx,dz);act="Walking_A";}
+  if(speaking||far<3){face=toYou;if(speaking&&p.actions.Talk)act="Talk";}
+  play(p,act);p.root.visible=far<60;p.body.x=p.x;p.body.z=p.z;
+  p.root.position.set(p.x,groundAt(p.x,p.z),p.z);p.root.rotation.y+=turn(p.root.rotation.y,face)*Math.min(1,dt*7);
+  if(p.root.visible)p.mixer.update(dt);
+  if(p.bubbleT>0&&(p.bubbleT-=dt)<=0)p.bubble.s.visible=false;
  }
 
  return function update(people,dt,{hour,player,speaker,swinging,locked}){
@@ -109,6 +122,7 @@ export function createRoutines(){
   gossip(people,dt,player);hush-=dt;
   for(const p of people){
    const d=DAY[p.name],far=Math.hypot(player.x-p.x,player.z-p.z),toYou=Math.atan2(player.x-p.x,player.z-p.z);
+   if(!d){simple(p,dt,phaseAt(hour),far,toYou,speaker===p);continue;}
    // Undo last frame's arm pose before the animation runs.
    if(p.held0){for(const [o,q] of p.held0)o.quaternion.copy(q);p.held0=null;}
    if(p.phase!==phase){const first=p.phase===undefined;p.phase=phase;p.sit??=0;plan(p);

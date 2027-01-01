@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { RIVERS, PATHS, SIZE, WATER, heightAt, groundColor, pathDist, riverDist, zoneAt } from "./world.js";
 import { VILLAGE, HOUSES } from "./village.js";
+import { CENTRES } from "./verdanne.js";
 import { LAKE } from "./realm.js";
 
 export const time={value:0};
@@ -32,6 +33,7 @@ function groundMaps(){
   let [density,tall]=LUSH[zoneAt(x,z).id];
   density*=smooth(1.4,2.8,pathDist(x,z))*smooth(5,6.8,riverDist(x,z))*(1-smooth(5,9,h));
   if(!LAKE&&Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<24){tall=.55;density*=smooth(5,11,Math.hypot(x-VILLAGE.x,z-VILLAGE.z));}
+  if(!LAKE)for(const v of Object.values(CENTRES)){const d=Math.hypot(x-v.x,z-v.z);if(d<22){tall=.55;density*=smooth(4,10,d);}}
   if(!LAKE&&HOUSES.some(o=>Math.abs(x-o.x)<(o.rot%2?o.d:o.w)/2+.5&&Math.abs(z-o.z)<(o.rot%2?o.w:o.d)/2+.5))density=0;
   data[k]=half(h);data[k+1]=half(density);data[k+2]=half(tall);data[k+3]=half(1);
   groundColor(x,z,h,c).convertLinearToSRGB();tint.set([c.r*255,c.g*255,c.b*255,255],k);

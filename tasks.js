@@ -1,3 +1,4 @@
+import { FAR_TASKS } from "./verdanne.js";
 // Timed tasks. A task is complete only when the work is done AND its time has run out,
 // and the reward is paid only when it is handed back to whoever gave it.
 // Each giver lends the tool for the job; a bought one is better and stays yours.
@@ -19,6 +20,13 @@ export const TASKS={
  wolves:{after:"water",giver:"Borin the Smith",need:3,ms:HOUR,gold:100,item:"Borin's Whetstone",
   title:"Drive off the wolves",unit:"wolves",ask:"Wolves den across the stream, north-east. Put 3 of them down before they reach us.",tip:"Eat first. Watch your health."}
 };
+// The far villages, each chained on from the one before.
+const LENT={chop:["Borrowed Axe","Woodsman's Axe"],mine:["Borrowed Pickaxe","Miner's Pickaxe"],hunt:["Borrowed Spear","Hunting Spear"]};
+let last="wolves";
+for(const [village,list] of Object.entries(FAR_TASKS))for(const {id,spots,from,to,...task} of list){
+ const [lent,own]=LENT[task.kind]||[];
+ TASKS[id]={...task,village,after:last,ms:HOUR,lent,own};last=id;
+}
 // Glassmere's five regions, unlocked in order as in the app.
 const MIN=60*1000;
 Object.assign(TASKS,{

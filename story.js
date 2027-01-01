@@ -10,7 +10,8 @@ import { LAKE } from "./realm.js";
 import { ITEMS } from "./gear.js";
 import { isNight } from "./villagers.js";
 
-import { MOSSY, VILLAGES, cleared } from "./villages.js";
+import { MOSSY, VILLAGES, ORDER, TASKS_OF, cleared, current } from "./villages.js";
+import { FAR_PEOPLE, CENTRES } from "./verdanne.js";
 import { TASKS, restLeft, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
 function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
@@ -38,12 +39,14 @@ const PEOPLE=LAKE?LAKE_PEOPLE:[
  {model:"Barbarian",name:"Borin the Smith",x:-56.5,z:44,show:[],talk:()=>null},
  {model:"Rogue_Hooded",name:"Ilsa the Innkeeper",x:-42.5,z:32,show:[],talk:()=>null},
  {model:"Rogue",name:"Tam",x:-48.4,z:44,show:[],talk:()=>null},
- ...[["Sylwen",-38.8,46.4],["Ghol",-28,33],["Arel",1,12],["Nessa",-64.4,52],["Cobb",-8,-8]].map(([name,x,z])=>({model:name,name,x,z,show:[],talk:()=>null}))
+ ...[["Sylwen",-38.8,46.4],["Ghol",-28,33],["Arel",1,12],["Nessa",-64.4,52],["Cobb",-8,-8]].map(([name,x,z])=>({model:name,name,x,z,show:[],talk:()=>null})),
+ ...FAR_PEOPLE.map(p=>({...p,x0:p.x,z0:p.z,show:[],talk:()=>null}))
 ];
 const LOOT=["Healing Draught","Old Silver Ring","Iron Key","Wolf Charm","Faded Map Scrap","Moonstone","Hunter's Knife"];
 
 // Small talk that fits the hour, the weather and what you have been up to.
 function smallTalk(name,{hour,wet,hurt}){
+ const own=FAR_PEOPLE.find(p=>p.name===name);if(own)return {lines:[draw(name,own.chat)]};
  const pool=CHATTER[name],lines=[];
  if(hurt)lines.push(draw("hurt",REACT.hurt));
  else if(save.items.includes("Warden's Token")&&Math.random()<.2)lines.push(draw("token",REACT.token));
@@ -81,8 +84,12 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
    if(LAKE){for(const id in TASKS){if(TASKS[id].map!=="lake")continue;const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}return list;}
  const guide=!save.guided&&!save.wood&&!save.done?.wood;
    if(guide)return [{id:"guide",title:"Meet Elder Maren",detail:"She waits in Bramblewick.",...at("Elder Maren")}];
-   for(const id of MOSSY){const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}
-   if(cleared(save))list.push({id:"gate",title:"Bramblewick complete",detail:`${VILLAGES.pines} is open to the north.`,x:-5,z:-48});
+   const village=current(save);
+   if(!village)return [{id:"gate",title:"Verdanne complete",detail:"All five villages are in your debt.",...at("Elder Maren")}];
+   for(const id of TASKS_OF[village]){const t=objective(save,id,at(TASKS[id].giver),this.quarry?.(id,x,z));if(t)list.push(t);}
+   // Between villages the trail leads on to the next one.
+   const i=ORDER.indexOf(village),here=CENTRES[village];
+   if(i>0&&!TASKS_OF[village].some(id=>save[id]||save.done?.[id])&&Math.hypot(x-here.x,z-here.z)>45)return [{id:"gate",title:`${VILLAGES[ORDER[i-1]]} complete`,detail:`${VILLAGES[village]} is open to you.`,x:here.x,z:here.z}];
    return list;
   },
   finished:()=>Object.keys(TASKS).filter(id=>save.done?.[id]).map(id=>TASKS[id].title),
@@ -107,9 +114,13 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   damageBonus(){const w=this.worn();return (w.stone?1.25:1)*(w.weapon===null?.35:/Knife|Axe$|Rod$/.test(w.weapon)?.85:1);},
   guard(){return this.worn().charm==="Wolf Charm"?.8:1;},
   async addPeople(loadModel){
+   // Many neighbours share a body: load each once and copy it.
+   const bodies=new Map(),shape=id=>{if(!bodies.has(id))bodies.set(id,loadModel(id));return bodies.get(id);};
    await Promise.all(PEOPLE.map(async def=>{
-    const gltf=await loadModel(def.model),root=gltf.scene,gear=[];
+    const gltf=await shape(def.model),root=clone(gltf.scene),gear=[];root.userData.scale=gltf.scene.userData.scale;
     root.traverse(o=>{if(/^(1H_|2H_|Knife|Throwable|Spellbook|Mug)|Shield$/.test(o.name))gear.push(o);if(o.isMesh)o.frustumCulled=false;});
+    // Their own colours, so no two neighbours look alike.
+    if(def.tint){const tint=new THREE.Color(def.tint);root.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiply(tint);}});}
     gear.forEach(o=>o.removeFromParent());root.scale.setScalar(root.userData.scale||.8);
     root.position.set(def.x,groundAt(def.x,def.z),def.z);scene.add(root);const body={x:def.x,z:def.z,r:.5};movers.push(body);
     const mixer=new THREE.AnimationMixer(root),actions=Object.fromEntries(gltf.animations.map(c=>[c.name,mixer.clipAction(c)]));

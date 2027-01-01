@@ -22,7 +22,9 @@ import { TASKS, status, progress, takeTool } from "./tasks.js";
 import { createAim } from "./aim.js";
 import { createChat } from "./chat.js";
 import { LAKE, SPAWN } from "./realm.js";
-import { VILLAGES, villageAt, isOpen } from "./villages.js";
+import { VILLAGES, ORDER, TASKS_OF, villageAt, isOpen, current } from "./villages.js";
+import { createWorks, HITS } from "./works.js";
+import { CENTRES } from "./verdanne.js";
 import { createMossy, FILL, TROUGH } from "./mossy.js";
 import { hasRelic, takeRelic } from "./relics.js";
 import { createLake } from "./lake.js";
@@ -57,16 +59,30 @@ $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.to
 let village=null,action=null;
 const waylight=createWaylight(scene),wild=createWild(scene,(ax,az,x,z)=>villageAt(x,z)===villageAt(ax,az));
 const mossy=createMossy(scene);let shutAt=0;
+const works=createWorks(scene);
+// The task of one kind now being worked in the far villages.
+const working=(...kinds)=>Object.keys(TASKS).find(id=>TASKS[id].village&&kinds.includes(TASKS[id].kind)&&status(story.state,id).state==="working");
+const nodeKinds=["pick","chop","mine","light","mend","collect"];
+const VERB={pick:["Pick","Picked."],chop:["Chop","Felled."],mine:["Mine","Broken out."],light:["Light","Lit."],mend:["Mend","Standing again."],collect:["Take","Recovered."]};
+// Count one step of a task and say so.
+function tally(id,key,text){if(!progress(story.state,id,key))return false;story.commit();toast(`${text} ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);return true;}
 const inReach=b=>isOpen(story.state,villageAt(b.x,b.z));
 const story=createStory(scene,{toast,reveal:(item,gold)=>ui.reveal(item,gold),converse:(n,l,d)=>ui.converse(n,l,d),changed:()=>ui.refresh(),
  trade:(who,done)=>shop.open(who,done),context:()=>({hour:sky.state.hour,wet:weather.state.rain>.3,hurt:combat.health<.5})});
 const shop=createShop({story,toast,consume:(use,item)=>{hands.drink();combat.heal(use==="eat"?.35:.1);toast(use==="eat"?`You eat the ${item.toLowerCase()}.`:"You drink the ale. Warmth spreads through you.");}});
 const timber=LAKE?{standing:()=>[],next:()=>null,update(){}}:createTimber(scene);
 const worked=id=>story.state[id]?.felled||[];
-story.quarry=(id,x,z)=>{if(LAKE){const t=lake.next(id,x,z,worked(id));return t&&{x:t.x,z:t.z};}const t=id==="wood"?timber.next(x,z,worked(id)):id==="hunt"?wild.prey(x,z,Infinity,inReach):id==="harvest"?mossy.next(x,z,worked(id)):id==="water"?(story.state.water?.bucket?TROUGH:FILL):id==="wolves"?combat.foes.filter(f=>villageAt(f.x,f.z)==="hollow"&&f.x>25).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]||{x:38,z:-36}:null;return t&&{x:t.x,z:t.z};};
+story.quarry=(id,x,z)=>{if(LAKE){const t=lake.next(id,x,z,worked(id));return t&&{x:t.x,z:t.z};}
+ const far=TASKS[id]?.village&&TASKS[id];
+ if(far){if(nodeKinds.includes(far.kind))return works.next(id,x,z,worked(id));
+  if(far.kind==="carry"){const c=works.carries[id];return story.state[id]?.bucket?c.to:c.from;}
+  if(far.kind==="hunt")return wild.prey(x,z,Infinity,b=>villageAt(b.x,b.z)===far.village);
+  const foe=combat.foes.filter(f=>far.foes.includes(f.type)&&villageAt(f.x,f.z)===far.village).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];return foe||null;}const t=id==="wood"?timber.next(x,z,worked(id)):id==="hunt"?wild.prey(x,z,Infinity,inReach):id==="harvest"?mossy.next(x,z,worked(id)):id==="water"?(story.state.water?.bucket?TROUGH:FILL):id==="wolves"?combat.foes.filter(f=>villageAt(f.x,f.z)==="hollow"&&f.x>25).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]||{x:38,z:-36}:null;return t&&{x:t.x,z:t.z};};
 const gear=createGear(scene,story);
 const combat=createCombat(scene,{toast,reward:(g,dead,loot,foe)=>{story.kill(g,dead,loot);
  if(!LAKE&&foe.kind.loot==="Wolf Pelt"&&villageAt(foe.x,foe.z)==="hollow"&&status(story.state,"wolves").state==="working"&&progress(story.state,"wolves",Date.now()+Math.random())){story.commit();toast(`Wolf down. ${story.state.wolves.felled.length} of ${TASKS.wolves.need}.`,true);}
+ const hunt=!LAKE&&working("kill");
+ if(hunt&&TASKS[hunt].foes.includes(foe.type)&&villageAt(foe.x,foe.z)===TASKS[hunt].village)tally(hunt,Date.now()+Math.random(),`${TASKS[hunt].noun} down.`);
  // Kills count for the keep if made there, and the brute for the vault.
  if(!LAKE)return;const id=foe.kind===undefined?null:zoneAt(foe.x,foe.z).id==="keep"?"keep":zoneAt(foe.x,foe.z).id==="vault"?"vault":null;
  if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
@@ -138,12 +154,32 @@ function choices(){
  if(status(story.state,"water").state==="working"){const run=story.state.water;
   if(!run.bucket&&Math.hypot(x-FILL.x,z-FILL.z)<3)list.push({kind:"open",label:"Fill",name:"Stream",x:FILL.x,y:groundAt(FILL.x,FILL.z)+1.4,z:FILL.z,run:()=>{run.bucket=true;story.commit();toast("Bucket full. Carry it to the inn's trough.",true);}});
   if(run.bucket&&Math.hypot(x-TROUGH.x,z-TROUGH.z)<2.6)list.push({kind:"open",label:"Pour",name:"Trough",x:TROUGH.x,y:groundAt(TROUGH.x,TROUGH.z)+1.4,z:TROUGH.z,run:()=>{run.bucket=false;if(progress(story.state,"water",Date.now())){story.commit();toast(`Poured. ${run.felled.length} of ${TASKS.water.need}.`,true);}}});}
+ if(!LAKE)list.push(...farWork(x,z));
  const work=LAKE&&lakeWork(x,z);if(work)list.push(work);
  list.push(...wild.feedable(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);}));
  list.push(...furniture(x,z),...(village?.windowsAt(x,z)||[]));
  const knock=story.knock(village?.knockAt(x,z));if(knock)list.push(knock);
  if(hidden&&Math.hypot(x-hidden.x,z-hidden.z)<2.4)list.push({kind:"open",label:"Search",name:"Something buried",x:hidden.x,y:hidden.y+.9,z:hidden.z,run:searchRelic});
  return list;
+}
+// What the far villages' tasks offer where you stand.
+function farWork(x,z){
+ const out=[],close=(o,r)=>Math.hypot(x-o.x,z-o.z)<r;
+ const node=working(...nodeKinds);
+ if(node){const task=TASKS[node],[verb,said]=VERB[task.kind],hits=HITS[task.kind];
+  for(const n of works.left(node,worked(node)))if(close(n,2.4))out.push({kind:"open",swing:!!hits,label:verb,name:task.noun,x:n.x,y:n.y+(task.kind==="chop"?2.4:1.8),z:n.z,run:()=>{
+   if(hits){if(combat.ready<1)return;const tool=useTool(node,n);if(++n.hits<(tool===task.own?hits-1:hits))return;n.hits=0;}
+   tally(node,n.id,said);}});}
+ const carry=working("carry");
+ if(carry){const task=TASKS[carry],run=story.state[carry],c=works.carries[carry],at=run.bucket?c.to:c.from;
+  if(close(at,3))out.push({kind:"open",label:run.bucket?"Set down":"Take up",name:run.bucket?task.drop:task.noun,x:at.x,y:at.y+1.4,z:at.z,run:()=>{
+   if(!run.bucket){run.bucket=true;story.commit();return toast(`Loaded. Take it to the ${task.drop.toLowerCase()}.`,true);}
+   run.bucket=false;tally(carry,Date.now(),"Delivered.");}});}
+ const hunt=working("hunt");
+ if(hunt){const reach=story.count(TASKS.hunt.own)?3.6:2.9;
+  for(const deer of wild.deer.filter(d=>villageAt(d.x,d.z)===TASKS[hunt].village&&close(d,reach)))out.push({kind:"open",swing:true,label:"Strike",name:"Deer",x:deer.x,y:deer.root.position.y+deer.kind.size+.3,z:deer.z,run:()=>{
+   if(combat.ready<1)return;useTool(hunt,deer);if(!wild.strike(deer))return toast("Wounded. After it!");tally(hunt,Date.now(),"Deer taken.");}});}
+ return out;
 }
 // The action button belongs to whatever the crosshair is on, and nothing else.
 const spot=new THREE.Vector3();
@@ -160,15 +196,16 @@ function pointed(){
  return best;
 }
 // A buried relic, found by looking. It shows only once the village's work is done.
-const relicSpot={x:-13,z:-19.5};
+const relicSpots={hollow:{x:-13,z:-19.5},pines:{x:-46,z:-104},marsh:{x:96,z:40},twisted:{x:-112,z:-52},meadow:{x:-50,z:128}};
 const relic=new THREE.Mesh(new THREE.OctahedronGeometry(.13),new THREE.MeshBasicMaterial({color:0xffd98a,transparent:true,depthWrite:false}));scene.add(relic);
 let hidden=null;
 function updateRelic(t){
- const show=hasRelic(story.state,"hollow");hidden=show?{...relicSpot,y:groundAt(relicSpot.x,relicSpot.z)}:null;
- relic.visible=show&&Math.hypot(player.x-relicSpot.x,player.z-relicSpot.z)<9;
- if(show){relic.position.set(relicSpot.x,hidden.y+.25,relicSpot.z);relic.rotation.y=t*2;relic.material.opacity=.45+.4*Math.sin(t*3);}
+ const village=villageAt(player.x,player.z),spot=relicSpots[village],show=!LAKE&&hasRelic(story.state,village);
+ hidden=show?{...spot,village,y:groundAt(spot.x,spot.z)}:null;
+ relic.visible=show&&Math.hypot(player.x-spot.x,player.z-spot.z)<9;
+ if(show){relic.position.set(spot.x,hidden.y+.25,spot.z);relic.rotation.y=t*2;relic.material.opacity=.45+.4*Math.sin(t*3);}
 }
-function searchRelic(){const found=takeRelic(story.state,"hollow");story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
+function searchRelic(){const found=takeRelic(story.state,hidden.village);story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
 
 // Fishing, mining and lighting at Glassmere.
 let cast=null;
@@ -388,7 +425,7 @@ function updatePlayer(dt){
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
  wild.update(dt,player,time.value,{hour:sky.state.hour,sneaking:stance!=="stand"});
- story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);updateRelic(time.value);
+ story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);works.update(story.state,player.x,player.z);updateRelic(time.value);
  if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Bramblewick.");story.fall();}
  camera.updateMatrixWorld();action=pointed();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
@@ -404,7 +441,7 @@ async function loadForest(){try{manifest=await getManifest();// The grown heroes
  $("#veilText").textContent="Growing the forest…";
  const models=await Promise.all(manifest.models.map(async item=>({id:item.id,height:item.targetHeight,scene:(await loader.loadAsync(ASSET_BASE_URL+item.path)).scene})));
  plant(scene,models);
- $("#veilText").textContent="Raising Bramblewick…";
+ $("#veilText").textContent="Raising the villages…";
  const kit=Object.fromEntries(await Promise.all((manifest.village||[]).map(async item=>[item.id,simplify((await loader.loadAsync(ASSET_BASE_URL+item.path)).scene)])));
  if(!LAKE){village=buildVillage(scene,kit,heightAt);for(const c of village.chests)story.addChest(kit.Chest_Wood,c.matrix,c.id);}
  (LAKE?[]:STONE_CHESTS).forEach(([x,z],i)=>story.addChest(kit.Chest_Wood,new THREE.Matrix4().makeRotationY(i*1.7).setPosition(x,heightAt(x,z),z),"stone-"+i));
@@ -428,6 +465,7 @@ function targets(){
  if(status(story.state,"wood").state==="working")for(const t of timber.standing(story.state.wood.felled))list.push({name:"Marked tree",x:t.x,y:t.y+1.5,z:t.z});
   if(status(story.state,"harvest").state==="working")for(const p of mossy.plants)if(!worked("harvest").includes(p.id))list.push({name:"Vegetables",x:p.x,y:p.y+.5,z:p.z});
   if(lake)for(const id of["arch","hall","court"])if(status(story.state,id).state==="working")for(const n of lake.standing(id,worked(id)))list.push({name:{arch:"Fishing water",hall:"Crystal",court:"Brazier"}[id],x:n.x,y:n.y+1,z:n.z});
+ const node=!LAKE&&working(...nodeKinds);if(node)for(const n of works.left(node,worked(node)))list.push({name:TASKS[node].noun,x:n.x,y:n.y+1,z:n.z});
  for(const b of wild.deer.filter(inReach))list.push({name:"Deer",x:b.x,y:b.root.position.y+b.kind.size*.6,z:b.z});
  return list;
 }

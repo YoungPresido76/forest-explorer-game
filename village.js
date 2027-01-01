@@ -1,6 +1,7 @@
 // Bramblewick village and the Watcher's cabin, assembled from modular kit pieces.
 import * as THREE from "three";
 import { addBox } from "./world.js";
+import { FAR_HOUSES, FAR_PROPS, CENTRES } from "./verdanne.js";
 
 export const VILLAGE={x:-45,z:40};
 // rot = quarter turns; the door faces +z when rot is 0.
@@ -19,7 +20,8 @@ export const HOUSES=[
  {name:"THE SMITHY",x:-61,z:42,w:4,d:6,rot:1,wall:"UnevenBrick",chimney:true,items:[["Anvil_Log",-.7,-.6],["Workbench",0,-2.4],["WeaponStand",1.2,.2,0,-1.57],["Barrel",-1.4,-2.3],["Bag",1.4,-2.3],["Stool",-.2,.8]],candles:[["CandleStick_Triple",.3,-2.4,"Workbench"]],lanterns:[[0,-3]]},
  {name:"WEAVER'S COTTAGE",x:-29,z:42,w:4,d:4,rot:3,wall:"Plaster",items:[["Bed_Twin1",-.8,-.5],["Nightstand_Shelf",.4,-1.6],["Chest_Wood",1.2,.3,0,-1.57],["Stool",.9,-.9]],candles:[["CandleStick_Triple",.4,-1.6,"Nightstand_Shelf"]],lanterns:[[1,-2]]},
  {name:"ELDER'S HOUSE",x:-45,z:57,w:6,d:6,rot:2,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-1.8,-1.6],["Bookcase_2",.8,-2.6],["Table_Large",1.2,.2,0,1.57],["Chair_1",.2,.2,0,1.57],["CandleStick_Triple",1.2,.2,.81],["Chest_Wood",-2.3,1.2,0,1.57]],lanterns:[[-1,-3],[2,-3]]},
- {name:"WATCHER'S CABIN",x:-13,z:-15,w:4,d:4,rot:0,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-.8,-.5],["Chest_Wood",1,-1.4],["Table_Plate",1.3,.3,.58],["Stool",1.3,.3]],candles:[["CandleStick_Triple",1,-1.4,"Chest_Wood"]],lanterns:[[0,-2]]}
+ {name:"WATCHER'S CABIN",x:-13,z:-15,w:4,d:4,rot:0,wall:"UnevenBrick",chimney:true,items:[["Bed_Twin1",-.8,-.5],["Chest_Wood",1,-1.4],["Table_Plate",1.3,.3,.58],["Stool",1.3,.3]],candles:[["CandleStick_Triple",1,-1.4,"Chest_Wood"]],lanterns:[[0,-2]]},
+ ...FAR_HOUSES
 ];
 const OUTSIDE=[["Stall_Empty",-50,44,1.57],["Stall_Empty",-40,44,-1.57],["FarmCrate_Apple",-50,42.6,0],["Prop_Wagon",-38,35,.6],["Barrel",-49,35,0],["Barrel",-49.8,35.6,0],["Prop_Crate",-41,34.6,.3],["Bench",-42.6,45.5,1.57],
  // The paddock, with a gap for a gate, and the travellers' camp around its fire.
@@ -82,8 +84,8 @@ export function buildVillage(scene,models,heightAt){
   const roof=new THREE.Group();scene.add(roof);instance(roof,models,roofs,true);
   houses.push({name:h.name,x:h.x,z:h.z,box,roof});
  }
- for(const [id,x,z,ry] of OUTSIDE){const m=M(x,heightAt(x,z),z,ry);put(places,id,m);if(SOLID.test(id))solid(id,m,.1);}
- instance(scene,models,places,false);
+ for(const [id,x,z,ry] of [...OUTSIDE,...FAR_PROPS]){const m=M(x,heightAt(x,z),z,ry);put(places,id,m);if(SOLID.test(id))solid(id,m,.1);}
+ const nearby=grouped(scene,models,places);
  // Find each seat's height by looking straight down on the piece of furniture.
  const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
  for(const [key,[id,x,z,face]] of Object.entries(SEAT_SPOTS)){
@@ -138,7 +140,7 @@ export function buildVillage(scene,models,heightAt){
   for(const [x] of h.lanterns||[]){const m=base.clone().multiply(M(x,2.15,-D+.12)).multiply(new THREE.Matrix4().makeScale(.7,.7,.7));put(extra,"Lantern_Wall",m);const c=bounds("Lantern_Wall").applyMatrix4(m).getCenter(new THREE.Vector3());flame(c.x,c.y,c.z,.6);}
   houses[i].candle=list[0]||new THREE.Vector3(h.x,1.6,h.z);
  }
- instance(scene,models,extra,false);
+ nearby.push(...grouped(scene,models,extra));
  const lamps=[0,1].map(()=>{const l=new THREE.PointLight(0xffbd78,0,11,1.2);scene.add(l);return l;});
  // One arched pane per window.
  const arch=new THREE.Shape();arch.moveTo(-.52,1.08);arch.lineTo(.52,1.08);arch.lineTo(.52,2.08);arch.absarc(0,2.08,.52,0,Math.PI,false);arch.lineTo(-.52,1.08);
@@ -157,7 +159,7 @@ export function buildVillage(scene,models,heightAt){
    pane.position.z=.004;pivot.add(pane,bar(.045,1.5,-side*.5,1.83),bar(.53,.05,mid,1.11),bar(.53,.04,mid,1.75));
    frame.add(pivot);return {pivot,side};});
   const c=new THREE.Vector3(0,1.8,0).applyMatrix4(m);
-  return {leaves,x:c.x,y:c.y,z:c.z,open:false,swing:0};
+  return {frame,leaves,x:c.x,y:c.y,z:c.z,open:false,swing:0};
  });
  let dark=0;
 
@@ -184,6 +186,8 @@ export function buildVillage(scene,models,heightAt){
   insideHouse:(x,z)=>houses.find(h=>x>h.box.min.x&&x<h.box.max.x&&z>h.box.min.z&&z<h.box.max.z),
   update(x,z,dt,inside,firstPerson,walkers=[]){
    dark=windowGlow.opacity/.82;
+   for(const n of nearby)n.group.visible=Math.hypot(n.x-x,n.z-z)<100;
+   for(const w of windows)w.frame.visible=Math.hypot(w.x-x,w.z-z)<45;
    // Milky and bright in the sun; clear once it has set.
    glass.opacity=.92-.8*dark;glass.color.setRGB(1-.55*dark,1-.45*dark,1-.25*dark);
    for(const w of windows){
@@ -210,6 +214,13 @@ export function buildVillage(scene,models,heightAt){
  };
 }
 
+// One set of instances for each village, so a far village costs nothing to draw.
+function grouped(scene,models,list){
+ const spots=[VILLAGE,...Object.values(CENTRES)],by=spots.map(()=>({})),p=new THREE.Vector3();
+ for(const [id,matrices] of Object.entries(list))for(const m of matrices){p.setFromMatrixPosition(m);
+  let k=0;spots.forEach((s,i)=>{if(Math.hypot(p.x-s.x,p.z-s.z)<Math.hypot(p.x-spots[k].x,p.z-spots[k].z))k=i;});(by[k][id]??=[]).push(m);}
+ return spots.map((s,i)=>{const group=new THREE.Group();scene.add(group);instance(group,models,by[i],false);return {group,x:s.x,z:s.z};});
+}
 function instance(parent,models,list,doubleSide){
  for(const [id,matrices] of Object.entries(list)){
   const root=models[id];root.updateMatrixWorld(true);
