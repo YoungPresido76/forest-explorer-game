@@ -490,7 +490,9 @@ if(LAKE)document.querySelector(".wards").hidden=true;
 loadForest();
 
 $("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]).filter(h=>h.kind),...(m.villagers||[]),...(m.enemies||[]),...(m.animals||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
-if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
+// Inside Chillverse there is a way back, and the app keeps its own service worker.
+if(location.pathname.includes("/exploration-3d/")){const back=document.createElement("a");back.href="/exploration";back.textContent="\u2039 Chillverse";back.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:30;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:600 12px 'Fira Sans',sans-serif;text-decoration:none";document.body.append(back);}
+else if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
  // The world holds still while the codex is open.
