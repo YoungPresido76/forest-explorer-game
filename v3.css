@@ -73,3 +73,5 @@
 #atlasMap{border:0;border-radius:26px;box-shadow:var(--shine)}
 #atlasInfo{display:flex;justify-content:space-between;gap:8px;margin:10px 0;font-weight:700;font-variant-numeric:tabular-nums}
 @media (orientation:landscape) and (max-height:520px){#coords{top:calc(var(--top) + 140px)}#chat{max-height:96%}#bag{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+.pfp{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px;background:#ffffff1f;font-size:11px;font-style:normal}

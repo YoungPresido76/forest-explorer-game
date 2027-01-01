@@ -23,6 +23,7 @@ import { createTimber } from "./timber.js";
 import { TASKS, status, progress, takeTool ,expire} from "./tasks.js";
 import { createAim } from "./aim.js";
 import { createChat } from "./chat.js";
+import { createOthers } from "./others.js";
 import { LAKE, SPAWN } from "./realm.js";
 import { VILLAGES, ORDER, TASKS_OF, villageAt, isOpen, current } from "./villages.js";
 import { createWorks, HITS } from "./works.js";
@@ -294,8 +295,8 @@ $("#lieBtn").addEventListener("pointerdown",()=>setStance("lie"));
 setViewLabel();
 $("#jumpBtn").addEventListener("pointerdown",jump);
 
-function loadHero(def){
- if(!heroes.has(def.id))heroes.set(def.id,loader.loadAsync(ASSET_BASE_URL+def.path).then(gltf=>{
+function buildHero(def){
+ return loader.loadAsync(ASSET_BASE_URL+def.path).then(gltf=>{
   const root=gltf.scene;
   // Each file ships with every weapon attached; keep only this hero's loadout.
   const extras=[];root.traverse(o=>{if(/^(1H_|2H_|Knife|Throwable|Spellbook)|Shield$/.test(o.name)&&!def.show.includes(o.name))extras.push(o);});
@@ -308,7 +309,10 @@ function loadHero(def){
   const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip)||THREE.AnimationClip.findByName(gltf.animations,def.attack);if(hit)actions.attack=mixer.clipAction(hit);
   actions.Idle?.play();
   return {def,root,mixer,actions,current:"Idle"};
- }).catch(e=>{heroes.delete(def.id);throw e;}));
+ });
+}
+function loadHero(def){
+ if(!heroes.has(def.id))heroes.set(def.id,buildHero(def).catch(e=>{heroes.delete(def.id);throw e;}));
  return heroes.get(def.id);
 }
 async function selectHero(i){
@@ -471,9 +475,11 @@ const ui=createUI({story,combat,poi,onUse:consume,onView:toggleView,
  heroes:{list:()=>heroList,current:()=>hero?.def.id},
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
 const chat=createChat({toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
+const others=createOthers({scene,heroList:()=>heroList,build:buildHero,groundAt,peers:()=>chat.peers});
 // Everything the crosshair can pick out.
 function targets(){
  const list=story.people.map(p=>({name:p.name,x:p.x,y:p.root.position.y+1.2,z:p.z}));
+ list.push(...others.targets());
  for(const c of story.chests)if(!c.open)list.push({name:"Chest",x:c.x,y:c.y+.5,z:c.z});
  if(status(story.state,"wood").state==="working")for(const t of timber.standing(story.state.wood.felled))list.push({name:"Marked tree",x:t.x,y:t.y+1.5,z:t.z});
   if(status(story.state,"harvest").state==="working")for(const p of mossy.plants)if(!worked("harvest").includes(p.id))list.push({name:"Vegetables",x:p.x,y:p.y+.5,z:p.z});
@@ -496,6 +502,6 @@ else if("serviceWorker"in navigator)addEventListener("load",()=>navigator.servic
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
  // The world holds still while the codex is open.
- const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name});
+ const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name},hero?.def.id);others.update(dt);
  if(ui.open)return;updatePlayer(dt);renderer.render(scene,camera);}animate();
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
