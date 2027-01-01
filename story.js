@@ -42,7 +42,7 @@ const PEOPLE=LAKE?LAKE_PEOPLE:[
  ...[["Sylwen",-38.8,46.4],["Ghol",-28,33],["Arel",1,12],["Nessa",-64.4,52],["Cobb",-8,-8]].map(([name,x,z])=>({model:name,name,x,z,show:[],talk:()=>null})),
  ...FAR_PEOPLE.map(p=>({...p,x0:p.x,z0:p.z,show:[],talk:()=>null}))
 ];
-const LOOT=["Healing Draught","Old Silver Ring","Iron Key","Wolf Charm","Faded Map Scrap","Moonstone","Hunter's Knife"];
+const LOOT=["Loaf of Bread","Old Silver Ring","Iron Key","Wolf Charm","Faded Map Scrap","Moonstone","Hunter's Knife"];
 
 // Small talk that fits the hour, the weather and what you have been up to.
 function smallTalk(name,{hour,wet,hurt}){
@@ -100,7 +100,7 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
   toggle(item){const slot=ITEMS[item]?.slot;if(!slot)return;save.equip[slot]=this.worn()[slot]===item?"":item;commit();},
   give(item,n=1){for(let i=0;i<n;i++)save.items.push(item);commit();},
   count:item=>save.items.filter(i=>i===item).length,
-  kill(gold,dead,loot){if(this.worn().charm==="Old Silver Ring")gold=Math.round(gold*1.25);save.gold+=gold;if(dead)save.kills++;const got=[];if(loot)got.push(loot);if(Math.random()<.2)got.push("Healing Draught");save.items.push(...got);commit();toast([`${gold} gold`,...got].join(", "));},
+  kill(gold,dead,loot){if(this.worn().charm==="Old Silver Ring")gold=Math.round(gold*1.25);save.gold+=gold;if(dead)save.kills++;const got=[];if(loot)got.push(loot);save.items.push(...got);commit();toast([`${gold} gold`,...got].join(", "));},
   stock(who,item,full){return save.stock[who+item]??full;},
   buy(who,item,price,keep,full){const left=save.stock[who+item]??full;if(left<1||save.gold<price)return false;save.stock[who+item]=left-1;save.gold-=price;if(keep)save.items.push(item);commit();return true;},
   sell(item,price){const i=save.items.indexOf(item);if(i<0)return;save.items.splice(i,1);save.gold+=price;commit();},
@@ -137,7 +137,7 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
     const{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
     talking=person;converse(person.name,lines,()=>{done?.();commit();
      // Traders open their counter after a word, but not from their beds.
-     if(!quest&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}})),
+     if((job?!done:!quest)&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}})),
    ...near(chests.filter(c=>!c.open),2.3).map(chest=>({kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}}))];
   },
   update(player,dt,hour,{swinging=false,locked=[]}={}){

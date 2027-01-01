@@ -37,6 +37,13 @@ const STREAM=[[30,-190],[20,-120],[27,-70],[16,-30],[20,5],[15,30],[28,75],[18,1
 // A second river runs in from the western hills and joins the first.
 const WEST=[[-192,58],[-135,48],[-95,76],[-60,90],[-35,86],[-12,72],[8,76],[26,74]];
 export const RIVERS=LAKE?[]:[STREAM,WEST];
+// Which way the water runs where you stand, or nothing away from a river. Rivers run in the order their points are listed.
+export function currentAt(x,z){
+ let best=5,out=null;
+ for(const river of RIVERS)for(let i=1;i<river.length;i++){const [ax,az]=river[i-1],[bx,bz]=river[i],dx=bx-ax,dz=bz-az,len=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/len)),d=Math.hypot(x-ax-dx*t,z-az-dz*t);
+  if(d<best){best=d;out=[dx/Math.sqrt(len),dz/Math.sqrt(len)];}}
+ return out;
+}
 export const riverDist=(x,z)=>LAKE?Math.max(0,Math.hypot(x-WATERS.x,z-WATERS.z)-WATERS.r+4.6):Math.min(distTo(STREAM,x,z),distTo(WEST,x,z));
 export const PATHS=LAKE?[
  [[-67,58],[-67,30],[-46,14]],

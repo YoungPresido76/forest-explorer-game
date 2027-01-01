@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { groundAt } from "./nature.js";
 import { hitsWall } from "./world.js";
+import { findPath } from "./paths.js";
 import { SEATS, BEDS } from "./village.js";
 import { reach } from "./firstperson.js";
 import { draw, BARKS, CHATS } from "./lines.js";
@@ -54,13 +55,16 @@ export function say(p,text,secs=2.8){
 export function createRoutines(){
  const bone=new THREE.Vector3(),mouth=new THREE.Vector3();
  let chat=null,lull=4;
- const mugGeo=new THREE.CylinderGeometry(.065,.055,.14,10),mugMat=new THREE.MeshLambertMaterial({color:0x7a5230});
+ const mugGeo=new THREE.CylinderGeometry(.06,.052,.14,10),mugMat=new THREE.MeshLambertMaterial({color:0x7a5230}),handleGeo=new THREE.TorusGeometry(.042,.011,6,12,Math.PI),foamMat=new THREE.MeshLambertMaterial({color:0xf0e4c4}),foamGeo=new THREE.CylinderGeometry(.052,.052,.012,10);
+ const palm=new THREE.Vector3(),elbow=new THREE.Vector3(),rest=new THREE.Vector3();
+ const newMug=()=>{const m=new THREE.Mesh(mugGeo,mugMat),h=new THREE.Mesh(handleGeo,mugMat),f=new THREE.Mesh(foamGeo,foamMat);h.position.x=.06;h.rotation.z=-HALF;f.position.y=.07;m.add(h,f);return m;};
  function play(p,name){
   if(p.playing===name||!p.actions[name])return;
   const next=p.actions[name];next.reset().fadeIn(.25).play();p.actions[p.playing]?.fadeOut(.25);p.playing=name;
  }
  // The spot you stand on just before sitting down.
- const before=key=>{const s=SEATS[key];return [s.x+Math.sin(s.face)*.55,s.z+Math.cos(s.face)*.55];};
+ // Beside furniture there is not always room in front, so try behind and to the sides.
+ const before=key=>{const s=SEATS[key];for(const [turnBy,d] of[[0,.55],[Math.PI,.6],[HALF,.65],[-HALF,.65],[Math.PI,.9]]){const p=[s.x+Math.sin(s.face+turnBy)*d,s.z+Math.cos(s.face+turnBy)*d];if(!hitsWall(...p))return p;}return [s.x,s.z];};
  const spot=g=>g.seat?before(g.seat):g.at;
  const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
  // Out of one door, along the lane (so nobody walks through stalls or walls) and in at the next.
@@ -78,7 +82,9 @@ export function createRoutines(){
   const d=DAY[p.name];let goal;
   if(p.phase==="day"||(p.phase==="evening"&&!d.evening)){p.step??=0;goal=d.stops[p.step%d.stops.length];p.wait=goal.secs;}
   else goal=p.phase==="evening"?d.evening:d.home;
-  p.from=p.goal;p.goal=goal;p.route=route(p,goal);
+  p.from=p.goal;p.goal=goal;
+  // Every leg of the walk goes round whatever is in the way.
+  let last=[p.x,p.z];p.route=route(p,goal).flatMap(next=>{const leg=findPath(last,next);last=next;return leg;});
  }
  function jump(p){const [x,z]=spot(p.goal);p.x=x;p.z=z;p.route=[];p.inside=p.goal.door||null;p.sit=p.goal.seat?1:0;p.root.rotation.y=p.goal.seat?SEATS[p.goal.seat].face:p.goal.face;}
  // Step somewhere if no wall or furniture is there.
@@ -214,8 +220,18 @@ export function createRoutines(){
     p.root.updateMatrixWorld(true);
     const head=p.root.getObjectByName("Head");
     if(head&&up>0){head.getWorldPosition(mouth);mouth.x+=Math.sin(seat.face)*.22;mouth.z+=Math.cos(seat.face)*.22;mouth.y-=.04;reach(p.arm,mouth,up);}
-    if(!p.mug){p.mug=new THREE.Mesh(mugGeo,mugMat);p.root.parent.add(p.mug);}
-    p.arm[2]?.getWorldPosition(p.mug.position);p.mug.position.y+=.03;
+    if(!p.mug){p.mug=newMug();p.root.parent.add(p.mug);}
+    if(p.arm[2]){
+     p.root.updateMatrixWorld(true);p.arm[2].getWorldPosition(palm);p.arm[1]?.getWorldPosition(elbow);
+     // A little past the wrist, where the fingers close.
+     palm.add(elbow.subVectors(palm,elbow).setLength(.085));
+     p.mug.rotation.set(0,seat.face+Math.PI,0);
+     if(p.goal.door){ // at a table the mug stands there until it is lifted
+      rest.set(seat.x+Math.sin(seat.face)*.62+Math.cos(seat.face)*-.18,groundAt(seat.x,seat.z)+.1+.81+.07,seat.z+Math.cos(seat.face)*.62-Math.sin(seat.face)*-.18);
+      p.mug.position.lerpVectors(rest,palm,Math.min(1,up*2.5));
+     }else p.mug.position.copy(palm);
+     p.mug.rotation.x=up>.7?-(up-.7)*1.6:0;
+    }
    }
    if(p.mug)p.mug.visible=!!drinking;
    p.body.x=p.root.position.x;p.body.z=p.root.position.z;

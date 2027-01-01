@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_BASE_URL, MAP_MANIFEST_URL, CACHE_NAME } from "./config.js";
-import { LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, buildTerrain, plant, cull } from "./world.js";
+import { WATER, currentAt as current2, LIMIT, ZONES, heightAt, collides, addObstacle, zoneAt, buildTerrain, plant, cull } from "./world.js";
 import { VILLAGE, buildVillage, simplify } from "./village.js";
-import { time, createGrass, createRivers, createBridges, createAir, createSound, createFlags, riverLight, groundAt } from "./nature.js";
+import { time, createGrass, createRivers, createBridges, createAir, createFlags, riverLight, groundAt } from "./nature.js";
 import { createStory, STONE_CHESTS } from "./story.js";
 import { createCombat, HEROES as STATS } from "./combat.js";
 import { createUI } from "./ui.js";
@@ -13,12 +13,14 @@ import { createWeather } from "./weather.js";
 import { HOUSES } from "./village.js";
 import { createFirstPerson } from "./firstperson.js";
 import { createShop } from "./shop.js";
+import { createSound } from "./sound.js";
+import { createCarried } from "./carried.js";
 import { createWild } from "./wild.js";
 import { createGear, ITEMS } from "./gear.js";
 import { BEDS } from "./village.js";
 import { createLandscape } from "./landscape.js";
 import { createTimber } from "./timber.js";
-import { TASKS, status, progress, takeTool } from "./tasks.js";
+import { TASKS, status, progress, takeTool ,expire} from "./tasks.js";
 import { createAim } from "./aim.js";
 import { createChat } from "./chat.js";
 import { LAKE, SPAWN } from "./realm.js";
@@ -53,8 +55,9 @@ const sun=new THREE.DirectionalLight(0xffedcf,1.7);sun.position.set(-35,55,25);s
 buildTerrain(scene);createRivers(scene);createBridges(scene);if(!LAKE)createFlags(scene);
 const lake=LAKE?createLake(scene):null;
 const horizon=createLandscape(scene);let talkBlend=0;
-const grass=createGrass(scene),air=createAir(scene),sound=createSound();
+const grass=createGrass(scene),air=createAir(scene),sound=createSound(),carried=createCarried(scene);$("#soundBtn").textContent=sound.wanted?"On":"Off";
 $("#soundBtn").addEventListener("click",()=>{$("#soundBtn").textContent=sound.toggle()?"On":"Off";});
+let stepGap=0,lapse=0;
 
 let village=null,action=null;
 const waylight=createWaylight(scene),wild=createWild(scene,(ax,az,x,z)=>villageAt(x,z)===villageAt(ax,az));
@@ -152,8 +155,8 @@ function choices(){
  if(status(story.state,"harvest").state==="working")for(const p of mossy.plants)if(!worked("harvest").includes(p.id)&&Math.hypot(x-p.x,z-p.z)<2.2)
   list.push({kind:"open",label:"Pick",name:"Vegetables",x:p.x,y:p.y+1.3,z:p.z,run:()=>{if(progress(story.state,"harvest",p.id)){story.commit();toast(`Pulled. ${story.state.harvest.felled.length} of ${TASKS.harvest.need}.`,true);}}});
  if(status(story.state,"water").state==="working"){const run=story.state.water;
-  if(!run.bucket&&Math.hypot(x-FILL.x,z-FILL.z)<3)list.push({kind:"open",label:"Fill",name:"Stream",x:FILL.x,y:groundAt(FILL.x,FILL.z)+1.4,z:FILL.z,run:()=>{run.bucket=true;story.commit();toast("Bucket full. Carry it to the inn's trough.",true);}});
-  if(run.bucket&&Math.hypot(x-TROUGH.x,z-TROUGH.z)<2.6)list.push({kind:"open",label:"Pour",name:"Trough",x:TROUGH.x,y:groundAt(TROUGH.x,TROUGH.z)+1.4,z:TROUGH.z,run:()=>{run.bucket=false;if(progress(story.state,"water",Date.now())){story.commit();toast(`Poured. ${run.felled.length} of ${TASKS.water.need}.`,true);}}});}
+  if(!run.bucket&&Math.hypot(x-FILL.x,z-FILL.z)<3)list.push({kind:"open",label:"Fill",name:"Stream",x:FILL.x,y:groundAt(FILL.x,FILL.z)+1.4,z:FILL.z,run:()=>{sound.effect("water");run.bucket=true;story.commit();toast("Bucket full. Carry it to the inn's trough.",true);}});
+  if(run.bucket&&Math.hypot(x-TROUGH.x,z-TROUGH.z)<2.6)list.push({kind:"open",label:"Pour",name:"Trough",x:TROUGH.x,y:groundAt(TROUGH.x,TROUGH.z)+1.4,z:TROUGH.z,run:()=>{sound.effect("water");run.bucket=false;if(progress(story.state,"water",Date.now())){story.commit();toast(`Poured. ${run.felled.length} of ${TASKS.water.need}.`,true);}}});}
  if(!LAKE)list.push(...farWork(x,z));
  const work=LAKE&&lakeWork(x,z);if(work)list.push(work);
  list.push(...wild.feedable(x,z,story.state.items,(food,id)=>{if(!food)return toast("Nothing to feed it. There are carrots by the paddock gate.");story.use(food);toast(`The ${id} takes the ${food.toLowerCase()} happily.`);}));
@@ -168,12 +171,12 @@ function farWork(x,z){
  const node=working(...nodeKinds);
  if(node){const task=TASKS[node],[verb,said]=VERB[task.kind],hits=HITS[task.kind];
   for(const n of works.left(node,worked(node)))if(close(n,2.4))out.push({kind:"open",swing:!!hits,label:verb,name:task.noun,x:n.x,y:n.y+(task.kind==="chop"?2.4:1.8),z:n.z,run:()=>{
-   if(hits){if(combat.ready<1)return;const tool=useTool(node,n);if(++n.hits<(tool===task.own?hits-1:hits))return;n.hits=0;}
+   if(hits){if(combat.ready<1)return;sound.effect(task.kind);const tool=useTool(node,n);if(++n.hits<(tool===task.own?hits-1:hits))return;n.hits=0;}
    tally(node,n.id,said);}});}
  const carry=working("carry");
  if(carry){const task=TASKS[carry],run=story.state[carry],c=works.carries[carry],at=run.bucket?c.to:c.from;
   if(close(at,3))out.push({kind:"open",label:run.bucket?"Set down":"Take up",name:run.bucket?task.drop:task.noun,x:at.x,y:at.y+1.4,z:at.z,run:()=>{
-   if(!run.bucket){run.bucket=true;story.commit();return toast(`Loaded. Take it to the ${task.drop.toLowerCase()}.`,true);}
+   sound.effect("water");if(!run.bucket){run.bucket=true;story.commit();return toast(`Loaded. Take it to the ${task.drop.toLowerCase()}.`,true);}
    run.bucket=false;tally(carry,Date.now(),"Delivered.");}});}
  const hunt=working("hunt");
  if(hunt){const reach=story.count(TASKS.hunt.own)?3.6:2.9;
@@ -345,12 +348,18 @@ function updatePlayer(dt){
  // A closed village cannot be entered, though nobody is ever trapped inside one.
  const shut=(x,z)=>{const to=villageAt(x,z);if(isOpen(story.state,to)||!isOpen(story.state,villageAt(player.x,player.z)))return false;
   if(performance.now()>shutAt){shutAt=performance.now()+4000;toast(`${VILLAGES[to]} is closed to you for now.`,true);}return true;};
+ if(moving&&lift===0&&stance==="stand"&&(stepGap-=dt)<0){stepGap=walking?.5:.31;sound.effect(groundAt(player.x,player.z)<WATER-.05?"wade":"step");}
  if(moving){
   const step=move.clone().normalize().multiplyScalar(dt*(stance==="crouch"?1.6:walking?2.8:6.2));
   const nx=THREE.MathUtils.clamp(player.x+step.x,-LIMIT,LIMIT),nz=THREE.MathUtils.clamp(player.z+step.z,-LIMIT,LIMIT);
   // Axis-separated collision lets the player slide along object edges.
-  if(!collides(nx,player.z,lift)&&!shut(nx,player.z)&&!village?.barred(nx,player.z,player.x,player.z))player.x=nx;
-  if(!collides(player.x,nz,lift)&&!shut(player.x,nz)&&!village?.barred(player.x,nz,player.x,player.z))player.z=nz;
+  if(!collides(nx,player.z,lift)&&!shut(nx,player.z)&&!village?.barred(nx,player.z,player.x,player.z)&&!wild.blocks(nx,player.z,player.x,player.z))player.x=nx;
+  if(!collides(player.x,nz,lift)&&!shut(player.x,nz)&&!village?.barred(player.x,nz,player.x,player.z)&&!wild.blocks(player.x,nz,player.x,player.z))player.z=nz;
+ }
+ // Stand in a river and it carries you slowly downstream.
+ const flow=lift<.05&&!combat.down&&!resting&&groundAt(player.x,player.z)<WATER-.05&&current2(player.x,player.z);
+ if(flow){const nx=THREE.MathUtils.clamp(player.x+flow[0]*dt*.55,-LIMIT,LIMIT),nz=THREE.MathUtils.clamp(player.z+flow[1]*dt*.55,-LIMIT,LIMIT);
+  if(!collides(nx,nz)&&!shut(nx,nz)){player.x=nx;player.z=nz;}
  }
  velY-=20*dt;lift=Math.max(0,lift+velY*dt);if(lift===0)velY=0;
  player.y=groundAt(player.x,player.z)+lift;
@@ -405,6 +414,8 @@ function updatePlayer(dt){
  const worn=story.worn();
  hands.pose({lying,armed:!!worn.weapon,lantern:worn.hand==="Lantern",hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
  gear.update(hero,player,combat.down,{first:firstPerson,camera});
+ const load=story.state.water?.bucket?"water":Object.keys(TASKS).find(id=>TASKS[id].village&&story.state[id]?.bucket);
+ carried(load?(load==="m_peat"?"peat":"bucket"):null,hero,{first:firstPerson,camera,yaw:facing});
  if(seat&&firstPerson){if(chest)chest.scale.setScalar(.001);else avatar.visible=false;}
  // While someone speaks, the camera steps in to face them.
  const who=story.speaker;talkBlend=who?Math.min(1,talkBlend+dt*2.2):0;
@@ -425,7 +436,9 @@ function updatePlayer(dt){
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
  wild.update(dt,player,time.value,{hour:sky.state.hour,sneaking:stance!=="stand"});
- story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);works.update(story.state,player.x,player.z);updateRelic(time.value);
+ story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);
+ if((lapse-=dt)<0){lapse=1;const lost=expire(story.state);if(lost){story.commit();toast(`Task failed: ${TASKS[lost].title}. The sand ran out.`,true);}}
+ works.update(story.state,player.x,player.z);updateRelic(time.value);
  if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Bramblewick.");story.fall();}
  camera.updateMatrixWorld();action=pointed();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});

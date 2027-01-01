@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { collides, riverDist } from "./world.js";
 import { groundAt } from "./nature.js";
+import { findPath } from "./paths.js";
 import { windowGlow, CAMP } from "./village.js";
 import { LAKE } from "./realm.js";
 import { addBox } from "./world.js";
@@ -46,7 +47,7 @@ export function createWild(scene,roams=()=>true){
  // Move if the way is clear of trees, walls and water.
  function step(b,heading,speed,dt){
   for(const off of[0,.7,-.7,1.5,-1.5]){const a=heading+off,x=b.x+Math.sin(a)*speed*dt,z=b.z+Math.cos(a)*speed*dt;
-   if(collides(x,z)||riverDist(x,z)<4.6||GAME.includes(b.id)&&!roams(b.x,b.z,x,z))continue;b.x=x;b.z=z;
+   if(collides(x,z)&&!collides(b.x,b.z)||riverDist(x,z)<4.6||GAME.includes(b.id)&&!roams(b.x,b.z,x,z))continue;b.x=x;b.z=z;
    b.root.rotation.y+=Math.atan2(Math.sin(a-b.root.rotation.y),Math.cos(a-b.root.rotation.y))*Math.min(1,dt*7);return true;}
   return false;
  }
@@ -73,11 +74,13 @@ export function createWild(scene,roams=()=>true){
    if(a){a.reset();a.setLoop(THREE.LoopOnce);a.clampWhenFinished=true;a.play();}else b.root.rotation.z=1.45;
    return true;
   },
+  // True when a step would walk into an animal.
+  blocks(x,z,fromX,fromZ){return beasts.some(b=>{if(b.dead>0)return false;const r=b.kind.size*(b.id==="dog"?.65:.42)+.25,d=Math.hypot(x-b.x,z-b.z);return d<r&&d<Math.hypot(fromX-b.x,fromZ-b.z);});},
   // Beasts close enough to feed.
   feedable(x,z,items,run){
-   return beasts.filter(b=>HUNGRY.includes(b.id)&&!(b.fed>0)&&Math.hypot(x-b.x,z-b.z)<2.8).map(beast=>({kind:"open",label:"Feed",name:beast.id[0].toUpperCase()+beast.id.slice(1),x:beast.x,y:beast.root.position.y+beast.kind.size+.3,z:beast.z,
+   return beasts.filter(b=>HUNGRY.includes(b.id)&&!(b.fed>0)&&!(b.full>0)&&Math.hypot(x-b.x,z-b.z)<2.8).map(beast=>({kind:"open",label:"Feed",name:beast.id[0].toUpperCase()+beast.id.slice(1),x:beast.x,y:beast.root.position.y+beast.kind.size+.3,z:beast.z,
     run:()=>{const food=FOOD.find(i=>items.includes(i));if(!food)return run(null,beast.id);
-     beast.fed=6;beast.mood="Eating";beast.clock=6;
+     beast.fed=beast.id==="dog"?2.5:6;beast.full=180;if(beast.id==="dog")beast.follow=35;beast.mood="Eating";beast.clock=6;
      const s=new THREE.Sprite(new THREE.SpriteMaterial({map:heartMap,transparent:true,depthWrite:false,fog:false}));s.scale.setScalar(.5);s.position.set(beast.x,beast.root.position.y+beast.kind.size,beast.z);scene.add(s);hearts.push({s,life:3});
      run(food,beast.id);}}));
   },
@@ -97,11 +100,20 @@ export function createWild(scene,roams=()=>true){
      if(b.dead<=0&&d>25){b.dead=0;b.hp=2;b.x=b.home.x;b.z=b.home.z;b.mixer.stopAllAction();b.playing=null;b.mood="Idle";b.clock=2;b.root.rotation.z=0;}
      else{b.dead=Math.max(b.dead,.01);if(b.root.visible)b.mixer.update(dt);continue;}}
     if(!b.root.visible)continue;
-    b.clock-=dt;let anim=b.mood;b.fed=Math.max(0,(b.fed||0)-dt);
+    b.clock-=dt;let anim=b.mood;b.fed=Math.max(0,(b.fed||0)-dt);b.full=Math.max(0,(b.full||0)-dt);
     const face=()=>{const a=Math.atan2(dx,dz);b.root.rotation.y+=Math.atan2(Math.sin(a-b.root.rotation.y),Math.cos(a-b.root.rotation.y))*Math.min(1,dt*6);};
     if(b.kind.shy&&d<(sneaking?2.2:b.kind.shy)){b.mood="flee";b.clock=1.6;}
     if(b.mood==="flee"){anim="Gallop";step(b,Math.atan2(-dx,-dz),b.kind.run,dt);if(b.clock<=0){b.home={x:b.x,z:b.z};decide(b);}}
     else if(b.fed>0){anim=b.actions.Eating?"Eating":"Idle";face();}
+    else if(b.follow>0){
+     b.follow-=dt;
+     if(d>2){anim=d>5?"Gallop":"Walk";
+      // Find a way round fences and walls rather than pushing at them.
+      if((b.think=(b.think||0)-dt)<=0){b.think=.7;b.way=findPath([b.x,b.z],[player.x,player.z],collides);}
+      while(b.way.length>1&&Math.hypot(b.way[0][0]-b.x,b.way[0][1]-b.z)<.4)b.way.shift();
+      step(b,Math.atan2(b.way[0][0]-b.x,b.way[0][1]-b.z),d>5?b.kind.run:b.kind.walk*1.8,dt);}else{anim="Idle";face();b.think=0;}
+     // Then off on its own business again.
+     if(b.follow<=0||d>30){b.follow=0;b.home={x:b.x,z:b.z};decide(b);}}
     else if(b.mood==="walk"){
      const gx=b.goal.x-b.x,gz=b.goal.z-b.z;anim="Walk";
      if(Math.hypot(gx,gz)<.5||b.clock<=0||!step(b,Math.atan2(gx,gz),b.kind.walk,dt))decide(b);
