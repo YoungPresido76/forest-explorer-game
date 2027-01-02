@@ -10,7 +10,7 @@
 .stick{clip-path:none;border-radius:50%;box-shadow:0 6px 16px rgba(0,0,0,.4)}
 #actBtn{box-shadow:var(--shine);--c:var(--accent)}
 #actBtn[data-mode=talk],#actBtn[data-mode=open],#actBtn[data-mode=inspect]{--c:var(--gilt)}
-#crouchBtn[aria-pressed=true],#lieBtn[aria-pressed=true]{background:var(--accent);color:#fff}
+#crouchBtn[aria-pressed=true]{background:var(--accent);color:#fff}
 #toast{border-radius:22px}
 .tag span{border-radius:20px}
 
@@ -73,3 +73,17 @@
 #atlasMap{border:0;border-radius:26px;box-shadow:var(--shine)}
 #atlasInfo{display:flex;justify-content:space-between;gap:8px;margin:10px 0;font-weight:700;font-variant-numeric:tabular-nums}
 @media (orientation:landscape) and (max-height:520px){#coords{top:calc(var(--top) + 140px)}#chat{max-height:96%}#bag{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+.pfp{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px;background:#ffffff1f;font-size:11px;font-style:normal}
+
+/* ---- fit every screen ---- */
+@media (max-width:360px){.compass,#dial{width:118px}#dial{height:118px}#objective{left:132px}.actions{transform:scale(.86);transform-origin:bottom right}#coords{top:calc(var(--top) + 140px)}#codex nav button{font-size:10px}#bag{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Tablets and computers: more room, so nothing stretches across the whole screen. */
+@media (min-width:700px) and (min-height:600px){#objective{right:auto;max-width:360px}.pane{max-width:680px}#bag{grid-template-columns:repeat(5,minmax(0,1fr))}.speech p{font-size:23px}}
+@media (min-width:700px) and (min-height:600px) and (pointer:coarse){.actions{transform:scale(1.2);transform-origin:bottom right}.joystick{scale:1.2}}
+@media (pointer:fine){#hint{bottom:44px;width:max-content;max-width:max(260px,min(620px,calc(100vw - 390px)));white-space:normal;text-align:center}}
+/* Long village names stay inside their card on narrow phones. */
+@media (max-width:420px){#objective{right:68px}#objective small{font-size:13px;max-width:100%;overflow-wrap:anywhere}}
+@media (max-width:360px){#objective{left:128px;padding:10px}#objective small{font-size:11px}}
+/* Double tap sets your spawn point. */
+#hud #coords{pointer-events:auto;touch-action:manipulation;cursor:pointer}

@@ -12,6 +12,7 @@ import { isNight } from "./villagers.js";
 
 import { MOSSY, VILLAGES, ORDER, TASKS_OF, cleared, current } from "./villages.js";
 import { FAR_PEOPLE, CENTRES } from "./verdanne.js";
+import { connect } from "./server.js";
 import { TASKS, restLeft, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
 function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
@@ -58,6 +59,7 @@ function smallTalk(name,{hour,wet,hurt}){
 export function createStory(scene,{toast,reveal,converse,changed,trade,context}){
  const people=[],chests=[],routines=createRoutines();let talking=null;
  const commit=()=>{store();changed();};
+ connect(save,commit,toast);
 
  function addChest(model,matrix,id){
   const root=clone(model);matrix.decompose(root.position,root.quaternion,root.scale);scene.add(root);
@@ -140,11 +142,11 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
      if((job?!done:!quest)&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}})),
    ...near(chests.filter(c=>!c.open),2.3).map(chest=>({kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}}))];
   },
-  update(player,dt,hour,{swinging=false,locked=[]}={}){
+  update(player,dt,hour,{swinging=false,locked=[],wet=false}={}){
    // Shelves refill every dawn.
    if(save.hour<.27&&hour>=.27&&hour<.35){save.stock={};save.day++;store();}save.hour=hour;
    if(LAKE)for(const p of people){if(!p.playing){p.playing="Idle";p.actions.Idle?.play();}p.mixer.update(dt);}
-   else routines(people,dt,{hour,player,speaker:talking,swinging,locked});
+   else routines(people,dt,{hour,player,speaker:talking,swinging,locked,wet});
    for(const c of chests)if(c.open&&c.lid&&c.lid.rotation.x>c.shut-1.9)c.lid.rotation.x=Math.max(c.shut-1.9,c.lid.rotation.x-dt*4);
    for(const s of STONES)if(!save.seen.includes(s.id)&&Math.hypot(player.x-s.x,player.z-s.z)<6){save.seen.push(s.id);if(save.stage===1&&save.seen.length===4)save.stage=2;commit();toast(`${s.name} stone found. ${save.seen.length} of 4.`,true);}
   }

@@ -246,6 +246,7 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>
    const draughts=story.state.items.filter(i=>i==="Healing Draught").length,heal=$("#healBtn");heal.hidden=!draughts&&combat.health>=1;$("#healCount").textContent=draughts;
    $("#hurt").style.opacity=combat.down?.85:combat.hurting*.7;
    if(combat.down!==fallen){fallen=combat.down;document.body.classList.toggle("fallen",fallen);}
+   if(fallen)$("#fallen span").textContent=`You will return in ${combat.respawnIn} s.`;
    dial.setAttribute("aria-label",`Health ${Math.ceil(combat.health*combat.maxHealth)} of ${combat.maxHealth}. Open atlas`);
    $("#healthText").textContent=`${Math.ceil(combat.health*combat.maxHealth)}`;
    if((slow+=dt)>.3){slow=0;explore(player.x,player.z);}

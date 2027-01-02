@@ -17,12 +17,12 @@ import { createSound } from "./sound.js";
 import { createCarried } from "./carried.js";
 import { createWild } from "./wild.js";
 import { createGear, ITEMS } from "./gear.js";
-import { BEDS } from "./village.js";
 import { createLandscape } from "./landscape.js";
 import { createTimber } from "./timber.js";
-import { TASKS, status, progress, takeTool ,expire} from "./tasks.js";
+import { TASKS, status, progress, takeTool ,expire, hooks} from "./tasks.js";
 import { createAim } from "./aim.js";
 import { createChat } from "./chat.js";
+import { createOthers } from "./others.js";
 import { LAKE, SPAWN } from "./realm.js";
 import { VILLAGES, ORDER, TASKS_OF, villageAt, isOpen, current } from "./villages.js";
 import { createWorks, HITS } from "./works.js";
@@ -88,11 +88,30 @@ const combat=createCombat(scene,{toast,reward:(g,dead,loot,foe)=>{story.kill(g,d
  if(hunt&&TASKS[hunt].foes.includes(foe.type)&&villageAt(foe.x,foe.z)===TASKS[hunt].village)tally(hunt,Date.now()+Math.random(),`${TASKS[hunt].noun} down.`);
  // Kills count for the keep if made there, and the brute for the vault.
  if(!LAKE)return;const id=foe.kind===undefined?null:zoneAt(foe.x,foe.z).id==="keep"?"keep":zoneAt(foe.x,foe.z).id==="vault"?"vault":null;
- if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
+ if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine),
+ // Players can fight anywhere except inside a building.
+ rivals:()=>LAKE||indoors()?[]:chat.peers.filter(p=>!p.down&&!p.indoors&&inSight(p)),
+ strikeRival:(to,amount)=>chat.send("hit",{to,amount:Math.round(amount)}),
+ potions:()=>hooks.server?.stats()||{health:0,damage:0}});
+const indoors=()=>!!village?.insideHouse(player.x,player.z);
+const struck=new Map();
+function fight(data,from,mine){
+ if(data.type==="hurt"){
+  if(!mine)return;ui.damage(camera,from.x,groundAt(from.x,from.z)+2,from.z,data.amount,false);
+  if(data.slain)toast(`You struck down ${from.name}.`,true);return;
+ }
+ others.swing(data.id);
+ // A blow must come from close enough, in the open, and no faster than anyone can swing.
+ const now=performance.now();if(!mine||indoors()||from.indoors||now-(struck.get(data.id)||0)<450||Math.hypot(from.x-player.x,from.z-player.z)>20||!inSight(from))return;
+ struck.set(data.id,now);
+ const blow=combat.hurt(Math.min(data.amount,500),player);if(!blow)return;
+ chat.send("hurt",{to:data.id,amount:blow.dealt,slain:blow.slain});
+ if(blow.slain)toast(`${from.name} struck you down.`,true);
+}
 function attack(){
  if(story.talking||!hero)return;
  getUp();
- if(stance==="lie")setStance("lie");
+ 
  const own=hero.def.kind||hero.def.id,kind=story.worn().weapon==="Own Weapon"?own:"rogue";
  const dir=combat.attack(kind,player,{facing:firstPerson?yaw+Math.PI:facing,strict:firstPerson});
  if(dir===null)return;facing=dir;
@@ -117,15 +136,20 @@ const stone=new THREE.MeshLambertMaterial({color:0x8b918a}),glow=new THREE.MeshB
 for(const p of poi.slice(2)){const y=heightAt(p.x,p.z);const s=new THREE.Mesh(new THREE.BoxGeometry(1.2,3.6,.7),stone);s.position.set(p.x,y+1.6,p.z);s.rotation.y=.4;scene.add(s);const r=new THREE.Mesh(new THREE.OctahedronGeometry(.35),glow);r.position.set(p.x,y+4.2,p.z);scene.add(r);addObstacle(p.x,p.z,.9);}
 
 const isTouch=matchMedia("(pointer: coarse)").matches;
-$("#hint").textContent=isTouch?"":"WASD move, Shift walk, Space jump, E act, F attack, M codex";
-$("#moveZone").hidden=!isTouch;
+// A touch laptop or a tablet with a mouse gets both kinds of control.
+const hasTouch=matchMedia("(any-pointer: coarse)").matches;
+$("#hint").textContent=isTouch?"":"Click to look and act · WASD move · Shift walk · Space jump · X crouch · E use · F attack · H heal · M codex";
+$("#moveZone").hidden=!hasTouch;
 let yaw=0,pitch=0;const keys={},joy={x:0,y:0};let lookPointer=null,lx=0,ly=0;
-addEventListener("keydown",e=>{if(ui.open)return;keys[e.code]=true;if(e.code==="KeyE")explore();if(e.code==="KeyF")attack();if(e.code==="KeyV")toggleView();if(e.code==="KeyC")nextHero();if(e.code==="KeyX")setStance("crouch");if(e.code==="KeyZ")setStance("lie");if(e.code==="Space"){e.preventDefault();jump();}});
+addEventListener("keydown",e=>{if(ui.open)return;keys[e.code]=true;if(e.code==="KeyE")explore();if(e.code==="KeyF")attack();if(e.code==="KeyV")toggleView();if(e.code==="KeyC")nextHero();if(e.code==="KeyX")setStance("crouch");if(e.code==="KeyH")drink();if(e.code==="Space"){e.preventDefault();jump();}});
 addEventListener("keyup",e=>keys[e.code]=false);
-renderer.domElement.addEventListener("click",()=>{if(!isTouch&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();});
+let mouse=false;
+renderer.domElement.addEventListener("click",()=>{if(mouse&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();});
+// With the mouse captured, the on-screen buttons cannot be reached, so a click acts.
+document.addEventListener("mousedown",e=>{if(e.button===0&&!ui.open&&document.pointerLockElement===renderer.domElement)act();});
 document.addEventListener("mousemove",e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0022,-1.2,1.2);}});
-renderer.domElement.addEventListener("pointerdown",e=>{if(!isTouch)return;lookPointer=e.pointerId;lx=e.clientX;ly=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
-renderer.domElement.addEventListener("pointermove",e=>{if(!isTouch||lookPointer!==e.pointerId)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch-dy*.005,-1.2,1.2);});
+renderer.domElement.addEventListener("pointerdown",e=>{mouse=e.pointerType==="mouse";if(document.pointerLockElement===renderer.domElement)return;lookPointer=e.pointerId;lx=e.clientX;ly=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
+renderer.domElement.addEventListener("pointermove",e=>{if(document.pointerLockElement===renderer.domElement||lookPointer!==e.pointerId)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch-dy*.005,-1.2,1.2);});
 renderer.domElement.addEventListener("pointerup",e=>{if(lookPointer===e.pointerId)lookPointer=null;});
 
 // The stick appears wherever your thumb lands in the lower left.
@@ -187,15 +211,18 @@ function farWork(x,z){
 // The action button belongs to whatever the crosshair is on, and nothing else.
 const spot=new THREE.Vector3();
 function onScreen(x,y,z){spot.set(x,y,z).project(camera);return spot.z>1?null:[(spot.x+1)/2*innerWidth,(1-spot.y)/2*innerHeight];}
+const inSight=o=>!village||village.sees(player.x,player.z,o.x,o.z);
 function pointed(){
  const cx=innerWidth/2,cy=innerHeight*.45;let best=null,gap=70;
  for(const c of choices()){
+  // Doors and windows are part of the wall itself.
+  if(!["Door","Window","Paddock gate"].includes(c.name)&&c.label!=="Knock"&&!inSight(c))continue;
   const top=onScreen(c.x,c.y,c.z),foot=onScreen(c.x,c.lo??Math.min(groundAt(c.x,c.z),c.y-1),c.z);if(!top||!foot)continue;
   const dx=top[0]-foot[0],dy=top[1]-foot[1],k=Math.max(0,Math.min(1,((cx-foot[0])*dx+(cy-foot[1])*dy)/(dx*dx+dy*dy||1)));
   const g=Math.hypot(foot[0]+dx*k-cx,foot[1]+dy*k-cy);if(g<gap){gap=g;best=c;}
  }
  // Getting up needs no aim.
- if(!best&&resting)return {kind:"open",swing:true,label:resting.kind==="sleep"?"Wake":"Stand",name:"",x:player.x,y:player.y+2,z:player.z,run:getUp};
+ if(!best&&resting)return {kind:"open",swing:true,label:"Stand",name:"",x:player.x,y:player.y+2,z:player.z,run:getUp};
  return best;
 }
 // A buried relic, found by looking. It shows only once the village's work is done.
@@ -208,7 +235,7 @@ function updateRelic(t){
  relic.visible=show&&Math.hypot(player.x-spot.x,player.z-spot.z)<9;
  if(show){relic.position.set(spot.x,hidden.y+.25,spot.z);relic.rotation.y=t*2;relic.material.opacity=.45+.4*Math.sin(t*3);}
 }
-function searchRelic(){const found=takeRelic(story.state,hidden.village);story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
+function searchRelic(){if(hooks.server)return hooks.server.dig(hidden.village);const found=takeRelic(story.state,hidden.village);story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
 
 // Fishing, mining and lighting at Glassmere.
 let cast=null;
@@ -237,7 +264,21 @@ function useTool(id,target){const tool=takeTool(story.state,id);story.commit();f
 function explore(){if(story.talking)return;if(action){if(action.kind!=="talk"&&!action.swing)hands.grab();return action.run();}const near=ui.nearPoi(player.x,player.z);toast(near?near.description:"Keep exploring. There are places to discover along the trail.",true);}
 
 // The player is separate from the camera, so both views share one position and one controller.
-const player=SPAWN?new THREE.Vector3(SPAWN.x,0,SPAWN.z):new THREE.Vector3(0,0,13);
+// Everyone starts just outside Bramblewick's north gate, unless they have chosen their own spot.
+const GATE=SPAWN||{x:-4.1,z:-49.4},SPAWN_KEY="forest-spawn-"+(LAKE?"lake":"forest");
+function ownSpawn(){try{const s=JSON.parse(localStorage.getItem(SPAWN_KEY));return Number.isFinite(s?.x)&&Number.isFinite(s?.z)?s:null;}catch{return null;}}
+const spawnPoint=()=>ownSpawn()||GATE;
+const player=new THREE.Vector3(spawnPoint().x,0,spawnPoint().z);
+// Double tap the coordinates to set your spawn point here; on that same spot, to remove it.
+let tapped=0;
+$("#coords").addEventListener("pointerup",()=>{
+ const now=performance.now();if(now-tapped>450){tapped=now;return;}tapped=0;
+ if(combat.down)return;
+ const mine=ownSpawn(),here=mine&&Math.round(mine.x)===Math.round(player.x)&&Math.round(mine.z)===Math.round(player.z);
+ try{if(here){localStorage.removeItem(SPAWN_KEY);toast("Spawn point removed. You will return to the gate.",true);}
+  else{localStorage.setItem(SPAWN_KEY,JSON.stringify({x:player.x,z:player.z}));toast(`Spawn point set at ${Math.round(player.x)}, ${Math.round(player.z)}.`,true);}}
+ catch{toast("This browser cannot save a spawn point.");}
+});
 let lift=0,velY=0,facing=Math.PI,camDist=5.6;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const sky=createSky(scene,{hemi,sun,preset:store.get("forest-time")||"flow"});
@@ -262,11 +303,10 @@ function doorway(inside){
  else if(!wasInside&&autoFirst){firstPerson=autoFirst=false;pitch=0;}
  setViewLabel();
 }
-// Sitting on something, or asleep in a bed.
+// Sitting on something.
 let resting=null;
-function sitOn(seat){stance="stand";bed=null;resting={kind:"sit",seat};yaw=seat.face+Math.PI;facing=seat.face;pitch=-.1;}
-function sleepIn(b){resting={kind:"sleep",bed:b,since:performance.now()};stance="lie";bed=b;pitch=.3;$("#sleep").hidden=false;$("#sleep span").textContent="Push the stick to get up.";}
-function getUp(){if(!resting)return;if(resting.kind==="sleep"){stance="stand";bed=null;pitch=0;$("#sleep").hidden=true;}resting=null;}
+function sitOn(seat){stance="stand";resting={kind:"sit",seat};yaw=seat.face+Math.PI;facing=seat.face;pitch=-.1;}
+function getUp(){resting=null;}
 const LORE=["An old ledger: five villages, one road between them, and tolls long unpaid.","A traveller's note: the Duskgorge is not to be walked alone.","A faded map shows rivers running from the Oakhollow hills to the Mirefen.","Recipes, mostly. One stew is underlined twice."];
 // What the furniture beside you offers.
 function furniture(x,z){
@@ -274,28 +314,24 @@ function furniture(x,z){
  const taken=(o,r)=>story.people.some(p=>(p.sit>.5||p.asleep)&&Math.hypot(p.root.position.x-o.x,p.root.position.z-o.z)<r);
  const near=(list,reach,make,busy)=>{for(const o of list)if(Math.hypot(x-o.x,z-o.z)<reach&&village.insideHouse(o.x,o.z)===house&&!(busy&&taken(o,busy)))out.push(make(o));};
  const at=(o,label,name,run,up)=>({kind:"open",swing:true,label,name,x:o.x,y:groundAt(o.x,o.z)+up,z:o.z,run});
- near(village.beds,2.2,b=>at(b,"Sleep","Bed",()=>sleepIn(b),1.3),1.2);
  near(village.seats,1.8,s=>at(s,"Sit",s.name,()=>sitOn(s),1.2),.6);
  near(village.reads,1.8,r=>at(r,"Read","Bookcase",()=>toast(LORE[Math.floor(Math.random()*LORE.length)],true),2));
  return out;
 }
 function toggleView(){autoFirst=false;firstPerson=!firstPerson;store.set("forest-view",firstPerson?"first":"third");if(firstPerson)facing=yaw+Math.PI;setViewLabel();}
-// Standing, crouching or lying down. Jumping gets you up first.
-let stance="stand",bed=null;
+// Standing or crouching. Jumping gets you up first.
+let stance="stand";
 function setStance(next){
- if(story.talking||combat.down||lift>0)return;if(resting)return getUp();stance=stance===next?"stand":next;bed=null;
- // Lie on a bed if one is within reach.
- if(stance==="lie")bed=Object.values(BEDS).find(b=>Math.hypot(player.x-b.x,player.z-b.z)<2.2)||null;
- $("#crouchBtn").setAttribute("aria-pressed",stance==="crouch");$("#lieBtn").setAttribute("aria-pressed",stance==="lie");
+ if(story.talking||combat.down||lift>0)return;if(resting)return getUp();stance=stance===next?"stand":next;
+ $("#crouchBtn").setAttribute("aria-pressed",stance==="crouch");
 }
 function jump(){if(resting)return getUp();if(stance!=="stand")return setStance(stance);if(!story.talking&&!combat.down&&lift<=0)velY=7;}
 $("#crouchBtn").addEventListener("pointerdown",()=>setStance("crouch"));
-$("#lieBtn").addEventListener("pointerdown",()=>setStance("lie"));
 setViewLabel();
 $("#jumpBtn").addEventListener("pointerdown",jump);
 
-function loadHero(def){
- if(!heroes.has(def.id))heroes.set(def.id,loader.loadAsync(ASSET_BASE_URL+def.path).then(gltf=>{
+function buildHero(def){
+ return loader.loadAsync(ASSET_BASE_URL+def.path).then(gltf=>{
   const root=gltf.scene;
   // Each file ships with every weapon attached; keep only this hero's loadout.
   const extras=[];root.traverse(o=>{if(/^(1H_|2H_|Knife|Throwable|Spellbook)|Shield$/.test(o.name)&&!def.show.includes(o.name))extras.push(o);});
@@ -308,7 +344,10 @@ function loadHero(def){
   const hit=THREE.AnimationClip.findByName(gltf.animations,STATS[def.id]?.clip)||THREE.AnimationClip.findByName(gltf.animations,def.attack);if(hit)actions.attack=mixer.clipAction(hit);
   actions.Idle?.play();
   return {def,root,mixer,actions,current:"Idle"};
- }).catch(e=>{heroes.delete(def.id);throw e;}));
+ });
+}
+function loadHero(def){
+ if(!heroes.has(def.id))heroes.set(def.id,buildHero(def).catch(e=>{heroes.delete(def.id);throw e;}));
  return heroes.get(def.id);
 }
 async function selectHero(i){
@@ -337,12 +376,7 @@ function updatePlayer(dt){
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
  const move=forward.clone().multiplyScalar(f).add(right.multiplyScalar(s));
  if(resting){if(move.length()>.3||combat.down)getUp();else move.set(0,0,0);}
- if(resting?.kind==="sleep"){
-  combat.heal(dt*.06);
-  if(performance.now()-resting.since>6000&&sky.morning())$("#sleep span").textContent="Morning. Push the stick to get up.";
- }
- // Pushing the stick while lying down gets you up.
- if(stance==="lie"&&move.length()>.3)setStance("lie");if(combat.down&&stance!=="stand"){stance="stand";bed=null;}if(story.talking||combat.down||stance==="lie")move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
+ if(combat.down)stance="stand";if(story.talking||combat.down)move.set(0,0,0);if(move.lengthSq()>1)move.normalize();
  // A small joystick push (or Shift) walks, a full push runs.
  const amount=move.length(),moving=amount>.08,walking=keys.ShiftLeft||keys.ShiftRight||amount<.75;
  // A closed village cannot be entered, though nobody is ever trapped inside one.
@@ -375,19 +409,11 @@ function updatePlayer(dt){
  if(firstPerson){avatar.position.x+=Math.sin(yaw)*.22;avatar.position.z+=Math.cos(yaw)*.22;}
  const tall=hands.eye(hero);hands.restore();
  const chest=hero?.root.getObjectByName("spine_01")||hero?.root.getObjectByName("spine");chest?.scale.setScalar(1);
- const lying=stance==="lie",eye=lying?.4:stance==="crouch"?tall-.62:tall,rest=bed?bed.y-player.y+.12:.12;
- avatar.rotation.order="YXZ";avatar.rotation.x=lying?-Math.PI/2:0;
- if(lying){
-  // Flat on your back, with your head where you stood (or on the pillow).
-  if(bed)avatar.rotation.y=Math.atan2(-bed.hx,-bed.hz);
-  const to=avatar.rotation.y,hx=bed?bed.x+bed.hx*.75:player.x,hz=bed?bed.z+bed.hz*.75:player.z,len=tall*.95;
-  avatar.position.set(hx+Math.sin(to)*len,player.y+rest,hz+Math.cos(to)*len);
-  // Rest mends you, slowly.
-  combat.heal(dt*(bed?.03:.012));
- }
+ const eye=stance==="crouch"?tall-.62:tall;
+ avatar.rotation.order="YXZ";avatar.rotation.x=0;
  const seat=resting?.kind==="sit"?resting.seat:null;
  if(seat){avatar.position.set(seat.x,player.y,seat.z);avatar.rotation.y=seat.face;}
- animateHero(seat?(hero?.actions.Sit_Chair_Idle?"Sit_Chair_Idle":"Crouch"):combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":lying?"Idle":stance==="crouch"?(moving?"Crouch_Walk":"Crouch"):!moving?"Idle":walking?"Walking_A":"Running_A", lying?dt*.4:dt);
+ animateHero(seat?(hero?.actions.Sit_Chair_Idle?"Sit_Chair_Idle":"Crouch"):combat.down?"Death_A":combat.swinging?"attack":lift>0?"Jump_Idle":stance==="crouch"?(moving?"Crouch_Walk":"Crouch"):!moving?"Idle":walking?"Walking_A":"Running_A",dt);
  if(seat){
   // Settle the hips onto the seat.
   const hips=hero?.root.getObjectByName("pelvis")||hero?.root.getObjectByName("hips");
@@ -397,12 +423,12 @@ function updatePlayer(dt){
  camera.rotation.order="YXZ";
  const inside=village?.insideHouse(player.x,player.z);
  village?.update(player.x,player.z,dt,inside,firstPerson,story.people);
- if(firstPerson){camera.position.set(lying&&bed?bed.x+bed.hx*.75:player.x,player.y+eye+(lying?rest:0),lying&&bed?bed.z+bed.hz*.75:player.z);if(seat)camera.position.set(seat.x,seat.y+.8,seat.z);camera.rotation.set(pitch,yaw,0);}
+ if(firstPerson){camera.position.set(player.x,player.y+eye,player.z);if(seat)camera.position.set(seat.x,seat.y+.8,seat.z);camera.rotation.set(pitch,yaw,0);}
  else{
   // Indoors the camera looks down from above the walls.
   const look=inside?Math.max(-1.35,Math.min(-1.15,pitch-1.15)):Math.max(-1,Math.min(.35,pitch-.22))-Math.max(0,5.6-camDist)*.2;
   const dir=new THREE.Vector3(-Math.sin(yaw)*Math.cos(look),Math.sin(look),-Math.cos(yaw)*Math.cos(look));
-  const pivot=new THREE.Vector3(player.x,player.y+(inside?1.4:2)-(lying?1.2:stance==="crouch"?.6:0),player.z);
+  const pivot=new THREE.Vector3(player.x,player.y+(inside?1.4:2)-(stance==="crouch"?.6:0),player.z);
   let want=inside?5.5:5.6;
   // Outdoors, stop the camera short of house walls.
   if(!inside&&village)for(let d=.4;d<=want;d+=.2){const x=pivot.x-dir.x*d,z=pivot.z-dir.z*d;if(pivot.y-dir.y*d<6&&village.houses.some(h=>x>h.box.min.x-.4&&x<h.box.max.x+.4&&z>h.box.min.z-.4&&z<h.box.max.z+.4)){want=Math.max(1.8,d-.3);break;}}
@@ -412,7 +438,7 @@ function updatePlayer(dt){
  }
  const kind=hero?.def.kind||hero?.def.id;
  const worn=story.worn();
- hands.pose({lying,armed:!!worn.weapon,lantern:worn.hand==="Lantern",hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
+ hands.pose({lying:false,armed:!!worn.weapon,lantern:worn.hand==="Lantern",hero,kind,camera,player,yaw:firstPerson?yaw:facing+Math.PI,first:firstPerson,swinging:combat.swinging,duration:Math.min(.7,STATS[kind]?.cooldown||.7),moving,down:combat.down,dt});
  gear.update(hero,player,combat.down,{first:firstPerson,camera});
  const load=story.state.water?.bucket?"water":Object.keys(TASKS).find(id=>TASKS[id].village&&story.state[id]?.bucket);
  carried(load?(load==="m_peat"?"peat":"bucket"):null,hero,{first:firstPerson,camera,yaw:facing});
@@ -436,10 +462,10 @@ function updatePlayer(dt){
  time.value+=dt;
  const locked=story.locked(sky.state.hour);if(village){village.locked=locked;curfew(village.insideHouse(player.x,player.z),locked,dt);}
  wild.update(dt,player,time.value,{hour:sky.state.hour,sneaking:stance!=="stand"});
- story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);
+ story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked,wet:weather.state.rain>.3});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);
  if((lapse-=dt)<0){lapse=1;const lost=expire(story.state);if(lost){story.commit();toast(`Task failed: ${TASKS[lost].title}. The sand ran out.`,true);}}
  works.update(story.state,player.x,player.z);updateRelic(time.value);
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Bramblewick.");story.fall();}
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();const home=spawnPoint();player.set(home.x,0,home.z);yaw=0;facing=Math.PI;toast("You are back. Nothing can hurt you for 5 seconds.",true);story.fall();}
  camera.updateMatrixWorld();action=pointed();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  aim.update(player,action);
@@ -470,17 +496,19 @@ const ui=createUI({story,combat,poi,onUse:consume,onView:toggleView,
  peers:()=>chat.peers,
  heroes:{list:()=>heroList,current:()=>hero?.def.id},
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
-const chat=createChat({toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
+const chat=createChat({onCombat:fight,toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
+const others=createOthers({scene,heroList:()=>heroList,build:buildHero,groundAt,peers:()=>chat.peers});
 // Everything the crosshair can pick out.
 function targets(){
  const list=story.people.map(p=>({name:p.name,x:p.x,y:p.root.position.y+1.2,z:p.z}));
+ list.push(...others.targets());
  for(const c of story.chests)if(!c.open)list.push({name:"Chest",x:c.x,y:c.y+.5,z:c.z});
  if(status(story.state,"wood").state==="working")for(const t of timber.standing(story.state.wood.felled))list.push({name:"Marked tree",x:t.x,y:t.y+1.5,z:t.z});
   if(status(story.state,"harvest").state==="working")for(const p of mossy.plants)if(!worked("harvest").includes(p.id))list.push({name:"Vegetables",x:p.x,y:p.y+.5,z:p.z});
   if(lake)for(const id of["arch","hall","court"])if(status(story.state,id).state==="working")for(const n of lake.standing(id,worked(id)))list.push({name:{arch:"Fishing water",hall:"Crystal",court:"Brazier"}[id],x:n.x,y:n.y+1,z:n.z});
  const node=!LAKE&&working(...nodeKinds);if(node)for(const n of works.left(node,worked(node)))list.push({name:TASKS[node].noun,x:n.x,y:n.y+1,z:n.z});
  for(const b of wild.deer.filter(inReach))list.push({name:"Deer",x:b.x,y:b.root.position.y+b.kind.size*.6,z:b.z});
- return list;
+ return list.filter(inSight);
 }
 // In reach it is used; further off, the trail leads you to it.
 const aim=createAim({camera,list:targets,use:t=>{
@@ -491,11 +519,11 @@ loadForest();
 
 $("#startDownload").addEventListener("click",async()=>{const btn=$("#startDownload"),bar=$("#progressBar");btn.disabled=true;try{const m=manifest||await getManifest(),paths=new Set(["manifest.json"]);for(const item of [...m.models,...(m.village||[]),...(m.characters||[]).filter(h=>h.kind),...(m.villagers||[]),...(m.enemies||[]),...(m.animals||[]),...(m.weapons||[])])for(const p of item.files)paths.add(p);const list=[...[...paths].map(p=>ASSET_BASE_URL+p),...ENGINE_FILES],cache=await caches.open(CACHE_NAME);let n=0;for(const p of list){const r=await fetch(p);if(!r.ok)throw Error("Download failed: "+p);await cache.put(p,r.clone());n++;const pct=Math.round(n/list.length*100);bar.style.width=pct+"%";$("#progressPercent").textContent=pct+"%";$("#progressLabel").textContent=`${n} of ${list.length} files`;}$("#downloadStatus").textContent="The Wilds has been saved in this browser." ;$("#progressLabel").textContent="Map ready for offline use";btn.textContent="Downloaded";toast("Map downloaded for offline use.");}catch(e){console.error(e);$("#progressLabel").textContent="Download interrupted";toast(e.message);btn.disabled=false;}});
 // Inside Chillverse there is a way back, and the app keeps its own service worker.
-if(location.pathname.includes("/exploration-3d/")){const back=document.createElement("a");back.href="/exploration";back.textContent="\u2039 Chillverse";back.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:30;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:600 12px 'Fira Sans',sans-serif;text-decoration:none";document.body.append(back);}
+if(location.pathname.includes("/exploration-3d/")){const back=document.createElement("a");back.href="/exploration";back.textContent="\u2039 Chillverse";back.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);white-space:nowrap;z-index:30;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:600 12px 'Fira Sans',sans-serif;text-decoration:none";document.body.append(back);}
 else if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
  // The world holds still while the codex is open.
- const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name});
+ const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name},hero?.def.id,{d:combat.down?1:0,h:indoors()?1:0});others.update(dt);
  if(ui.open)return;updatePlayer(dt);renderer.render(scene,camera);}animate();
-addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+addEventListener("resize",()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
