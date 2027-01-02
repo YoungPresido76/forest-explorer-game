@@ -74,9 +74,10 @@ export function createChat({onWaymark,toast}){
    pos={x:Math.round(x),z:Math.round(z)};
    if(document.hidden)return;
    if(zone.id!==room)join(zone);
-   // Twice a second while moving, otherwise every two seconds.
-   const now=Date.now(),spot=pos.x+","+pos.z+hero;if(now-beat<(spot===sent?2000:500))return;beat=now;sent=spot;
-   for(const [id,p] of peers)if(now-p.seen>6000)peers.delete(id);
+   // Alone, a rare heartbeat is enough: a newcomer announces itself and is answered.
+   // With company, every second while moving and every five while still.
+   const now=Date.now(),spot=pos.x+","+pos.z+hero;if(now-beat<(!peers.size?15000:spot===sent?5000:1000))return;beat=now;sent=spot;
+   for(const [id,p] of peers)if(now-p.seen>16000)peers.delete(id);
    post({type:"here",...pos});if(shown)roster();
   }
  };

@@ -9,26 +9,34 @@ const WHY={
  task_active:"Finish the task you already have.",
  out_of_order:"There is other work to finish first.",
  no_access:"Verdanne is not open to you yet.",
- not_ready:"That task is not ready to hand in."
+ not_ready:"That task is not ready to hand in.",
+ nothing_here:"There is nothing left to find here.",
+ already_dug:"You have dug here today. Try again tomorrow."
 };
 const OFFLINE="Could not reach Chillverse. Try again.";
 
 export function connect(save,commit,toast){
  if(!hosted)return;
- let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null;const sent=new Set();
+ let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null,asked=0,retry=0,energy=0,energyAt=0,digs={};const sent=new Set();
+ // Same refill rate as Chillverse: full in 53 hours. Saves asking just to be refused.
+ const energyNow=()=>Math.min(200,energy+(Date.now()-energyAt)/1000*200/(53*3600));
  // One call at a time, so answers are applied in the order they were asked for.
  const queue=job=>(chain=chain.then(job).catch(e=>{console.warn("Verdanne",e);toast(WHY[e?.message]||OFFLINE,true);}));
  async function call(name,args){
   const {data,error}=await db.rpc(name,args);if(error)throw error;
-  for(const key of data.run?.felled||[])sent.add(data.run.id+JSON.stringify(key));
+  for(const key of data?.run?.felled||[])sent.add(data.run.id+JSON.stringify(key));
   return data;
  }
  function apply(data){
   const offset=Date.now()-Date.parse(data.now),live=data.run,done=new Set(data.done);
   save.done??={};run=live?{id:live.id,task:live.task}:null;
-  for(const id in data.tasks){
-   const task=TASKS[id];if(!task)continue;
-   const {seconds,energy,xp}=data.tasks[id];Object.assign(task,{ms:seconds*1000,energy,xp});
+  for(const id in data.tasks||{}){
+   const {seconds,energy:cost,xp}=data.tasks[id];if(TASKS[id])Object.assign(TASKS[id],{ms:seconds*1000,energy:cost,xp});
+  }
+  energy=Number(data.energy);energyAt=Date.now();
+  digs=Object.fromEntries(Object.entries(data.dig||{}).map(([village,at])=>[village,Date.parse(at)+offset]));
+  for(const id in TASKS){
+   const task=TASKS[id];if(task.map)continue;
    if(done.has(id))save.done[id]=true;else delete save.done[id];
    if(live?.task!==id&&save[id]){delete save[id];dropTool(save,id);}
   }
@@ -45,24 +53,38 @@ export function connect(save,commit,toast){
  // Sends any work the server has not heard about, for instance after a lost signal.
  async function flush(){
   const held=run&&save[run.task];if(!held||held.run!==run.id)return;
-  for(const key of held.felled)if(!sent.has(run.id+JSON.stringify(key)))await call("verdanne_progress",{p_task:run.task,p_key:key});
+  for(const key of held.felled){
+   const mark=run.id+JSON.stringify(key);if(sent.has(mark))continue;
+   await call("verdanne_progress",{p_task:run.task,p_key:key});sent.add(mark);
+  }
  }
- const pull=()=>queue(async()=>{if(!db)return;await flush();apply(await call("verdanne_state"));});
+ // One more try if the signal dropped while work was being recorded.
+ const record=()=>queue(async()=>{try{await flush();}catch(e){if(!retry)retry=setTimeout(()=>{retry=0;queue(flush);},30000);throw e;}});
+ const pull=()=>queue(async()=>{if(!db)return;asked=Date.now();await flush();apply(await call("verdanne_state"));});
 
  hooks.server={
   ready:()=>loaded,
   pull,
   accept(id){
-   if(busy)return;busy=true;
+   if(busy)return;
+   if(energyNow()<TASKS[id].energy)return toast(WHY.insufficient_energy,true);
+   busy=true;
    queue(async()=>{apply(await call("verdanne_accept",{p_task:id}));toast(`${TASKS[id].title}: ${TASKS[id].energy} energy used.`,true);}).then(()=>{busy=false;});
   },
-  progress(id,key){queue(async()=>{await call("verdanne_progress",{p_task:id,p_key:key});});},
+  progress:record,
+  canDig:village=>digs[village]<=Date.now(),
+  dig(village){
+   if(busy)return;busy=true;
+   queue(async()=>{const data=await call("verdanne_dig",{p_village:village});apply(data);
+    toast(data.found?`You unearth the ${data.found.name}. +${data.found.xp} XP`:"Nothing but roots and soil. Try again tomorrow.",true);}).then(()=>{busy=false;});
+  },
   handIn(id,reward){
    if(busy)return;busy=true;
    queue(async()=>{await flush();const data=await call("verdanne_hand_in",{p_task:id});reward();apply(data);toast(`+${TASKS[id].xp} XP`,true);}).then(()=>{busy=false;});
   }
  };
 
- session.then(s=>{if(!s)return;db=s.db;pull();setInterval(pull,30000);addEventListener("online",pull);
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull();});});
+ // No polling: ask on opening, when the signal returns, and after a long time away.
+ session.then(s=>{if(!s)return;db=s.db;pull();addEventListener("online",pull);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-asked>300000)pull();});});
 }

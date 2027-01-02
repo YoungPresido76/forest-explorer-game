@@ -20,7 +20,7 @@ import { createGear, ITEMS } from "./gear.js";
 import { BEDS } from "./village.js";
 import { createLandscape } from "./landscape.js";
 import { createTimber } from "./timber.js";
-import { TASKS, status, progress, takeTool ,expire} from "./tasks.js";
+import { TASKS, status, progress, takeTool ,expire, hooks} from "./tasks.js";
 import { createAim } from "./aim.js";
 import { createChat } from "./chat.js";
 import { createOthers } from "./others.js";
@@ -209,7 +209,7 @@ function updateRelic(t){
  relic.visible=show&&Math.hypot(player.x-spot.x,player.z-spot.z)<9;
  if(show){relic.position.set(spot.x,hidden.y+.25,spot.z);relic.rotation.y=t*2;relic.material.opacity=.45+.4*Math.sin(t*3);}
 }
-function searchRelic(){const found=takeRelic(story.state,hidden.village);story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
+function searchRelic(){if(hooks.server)return hooks.server.dig(hidden.village);const found=takeRelic(story.state,hidden.village);story.commit();toast(found?"You unearth an old relic. (Test find: the real artifact comes with Chillverse.)":"Nothing but roots and soil.",true);}
 
 // Fishing, mining and lighting at Glassmere.
 let cast=null;
