@@ -90,3 +90,8 @@
 #shieldChip{position:absolute;left:10px;top:calc(var(--top) + 206px);border-radius:20px;padding:5px 12px;font-size:12px;font-weight:700;background:rgba(40,90,140,.75);color:#fff;font-variant-numeric:tabular-nums}
 #shieldChip[hidden]{display:none}
 @media (max-width:360px),(orientation:landscape) and (max-height:520px){#shieldChip{top:calc(var(--top) + 176px)}}
+#dialogueChoices{display:flex;flex-direction:column;gap:8px;max-width:560px;margin:0 auto 12px;max-height:38vh;overflow-y:auto}
+#dialogueChoices:empty{display:none}
+#dialogueChoices button{flex:none;text-align:left;min-height:44px;padding:9px 16px;border-radius:14px;border:1px solid var(--gilt);background:rgba(20,26,42,.85);color:var(--bone);font:400 17px/1.35 Cardo,serif;cursor:pointer}
+#dialogueChoices button.seen{opacity:.6}
+@media (orientation:landscape) and (max-height:520px){.talking .speech{padding-top:20px}.speech p{min-height:0;font-size:17px}#dialogueChoices{max-height:40vh}}
