@@ -14,7 +14,7 @@ export const GOODS={
 export const PRICE={"Wolf Pelt":9,"Orc Tusk":16,"Old Silver Ring":30,"Iron Key":12,"Wolf Charm":18,"Faded Map Scrap":8,"Moonstone":45,"Hunter's Knife":20};
 
 // Sold by one trader in every village, for Chillverse diamonds.
-const POTION_SELLERS=["Tam","Old Bracken","Sister Anwe","Hesk the Herbwife","Pim the Shepherd"],POTION_PRICE=1000,POTION_CAP=10,SHIELD_PRICE=300;
+const POTION_SELLERS=["Tam","Old Bracken","Sister Anwe","Hesk the Herbwife","Pim the Shepherd"],POTION_PRICE=1000,POTION_CAP=10,SHIELD_PRICE=1000;
 export function createShop({story,consume,toast}){
  const box=document.createElement("div");box.id="shop";box.setAttribute("role","dialog");box.hidden=true;document.body.append(box);
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
