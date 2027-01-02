@@ -2,6 +2,9 @@
 import * as THREE from "three";
 import { ITEMS } from "./gear.js";
 import { LIMIT, ZONES, worldImage, zoneAt } from "./world.js";
+import { clockText } from "./tasks.js";
+import { VILLAGES, villageAt, isOpen } from "./villages.js";
+import { LAKE } from "./realm.js";
 
 const $=s=>document.querySelector(s), el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
@@ -26,6 +29,8 @@ export const ICONS={
  gem:'<path d="M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11-3-6z"/>',
  knife:'<path d="M4 20l5-5M7 13l4 4M10 14c6-3 9-7 10-11-4 1-8 4-11 10z"/>',
  token:'<path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8 10l4-3 4 3"/>',
+ axe:'<path d="M5 21L16 7M12 5c3-3 7-2 8 1l-5 6c0-3-1-5-3-7z"/>',
+ spear:'<path d="M4 20L15 9M14 5l7-2-2 7-3 1-3-3z"/>',
  stone:'<path d="M9 21l-2-14 5-5 5 5-2 14zM12 7v6"/>'
 };
 const HEROES={
@@ -39,14 +44,14 @@ const HEROES={
 const GRID=24;
 const title=name=>name.toLowerCase().replace(/(^|\s)\w/g,c=>c.toUpperCase());
 
-export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
+export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>[]}){
  // ---- explored land (the atlas stays dark until you have walked there) ----
- let fog=store.get("forest-fog");if(!fog||fog.length!==GRID*GRID)fog="0".repeat(GRID*GRID);
+ const fogKey=LAKE?"forest-fog-lake":"forest-fog";let fog=store.get(fogKey);if(!fog||fog.length!==GRID*GRID)fog="0".repeat(GRID*GRID);
  const seen=[...fog];let fogDirty=false;
  function explore(x,z){
   const cell=2*LIMIT/GRID;
   for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++){if(seen[i*GRID+j]==="1")continue;if(Math.hypot((i+.5)*cell-LIMIT-x,(j+.5)*cell-LIMIT-z)<30){seen[i*GRID+j]="1";fogDirty=true;}}
-  if(fogDirty){store.set("forest-fog",seen.join(""));fogDirty=false;}
+  if(fogDirty){store.set(fogKey,seen.join(""));fogDirty=false;}
  }
 
  // ---- goals ----
@@ -94,26 +99,26 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
   // Lens: the land around you, turned so that ahead is up.
   d.save();d.beginPath();d.arc(C,C,lens,0,7);d.clip();d.fillStyle="#0e1322";d.fillRect(0,0,S,S);
   d.translate(C,C);d.rotate(yaw);d.scale(scale/k,scale/k);d.drawImage(world,-(player.x+LIMIT)*k,-(player.z+LIMIT)*k);d.restore();
-  const shade=d.createRadialGradient(C,C,lens*.45,C,C,lens);shade.addColorStop(0,"#141a2a00");shade.addColorStop(1,"#141a2acc");d.fillStyle=shade;d.beginPath();d.arc(C,C,lens,0,7);d.fill();
+  const shade=d.createRadialGradient(C,C,lens*.45,C,C,lens);shade.addColorStop(0,"#0c0c1200");shade.addColorStop(1,"#0c0c12cc");d.fillStyle=shade;d.beginPath();d.arc(C,C,lens,0,7);d.fill();
   const rel=(x,z)=>{const dx=(x-player.x)*scale,dz=(z-player.z)*scale;return [dx*Math.cos(yaw)-dz*Math.sin(yaw),dx*Math.sin(yaw)+dz*Math.cos(yaw)];};
   const dot=(x,z,color,r)=>{const [a,b]=rel(x,z);if(Math.hypot(a,b)>lens-6)return;d.beginPath();d.arc(C+a,C+b,r,0,7);d.fillStyle=color;d.fill();};
-  for(const p of poi)dot(p.x,p.z,"#ece3cc",4);for(const p of story.people)dot(p.x,p.z,"#cfa85f",6);
+  for(const p of poi)dot(p.x,p.z,"#ece3cc",4);for(const p of story.people)dot(p.x,p.z,"#ff9a3c",6);
   for(const f of combat.foes)dot(f.x,f.z,"#f0685a",f.alert?7:5);
   // You.
-  d.fillStyle="#fff";d.strokeStyle="#141a2a";d.lineWidth=3;d.beginPath();d.moveTo(C,C-13);d.lineTo(C+9,C+9);d.lineTo(C,C+4);d.lineTo(C-9,C+9);d.closePath();d.stroke();d.fill();
+  d.fillStyle="#fff";d.strokeStyle="#0c0c12";d.lineWidth=3;d.beginPath();d.moveTo(C,C-13);d.lineTo(C+9,C+9);d.lineTo(C,C+4);d.lineTo(C-9,C+9);d.closePath();d.stroke();d.fill();
   // Health: the ring empties as you are wounded.
   const hp=combat.health,low=hp<.3;
-  d.lineCap="round";d.lineWidth=13;d.strokeStyle="#141a2ae6";d.beginPath();d.arc(C,C,lens+11,0,7);d.stroke();
+  d.lineCap="round";d.lineWidth=13;d.strokeStyle="#0c0c12e6";d.beginPath();d.arc(C,C,lens+11,0,7);d.stroke();
   d.lineWidth=low?9+2*Math.sin(time*8):9;d.strokeStyle=low?"#ff6a55":"#e25b4a";d.beginPath();d.arc(C,C,lens+11,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(.001,hp));d.stroke();
-  d.lineWidth=2;d.strokeStyle="#cfa85f";d.beginPath();d.arc(C,C,lens+19,0,7);d.stroke();d.beginPath();d.arc(C,C,lens+2,0,7);d.stroke();
+  d.lineWidth=2;d.strokeStyle="#ff9a3c";d.beginPath();d.arc(C,C,lens+19,0,7);d.stroke();d.beginPath();d.arc(C,C,lens+2,0,7);d.stroke();
   // Around the rim: north, the four ward stones at their true bearings, and your goal.
   const rim=(x,z,r)=>{const [a,b]=rel(x,z),len=Math.hypot(a,b)||1;return [C+a/len*r,C+b/len*r];};
-  const [nx,ny]=rim(player.x,player.z-10,lens+32);d.font="700 24px Fira, sans-serif";d.textAlign="center";d.textBaseline="middle";d.lineWidth=5;d.strokeStyle="#141a2a";d.strokeText("N",nx,ny);d.fillStyle="#ece3cc";d.fillText("N",nx,ny);
+  const [nx,ny]=rim(player.x,player.z-10,lens+32);d.font="700 24px Fira, sans-serif";d.textAlign="center";d.textBaseline="middle";d.lineWidth=5;d.strokeStyle="#0c0c12";d.strokeText("N",nx,ny);d.fillStyle="#ece3cc";d.fillText("N",nx,ny);
   for(const s of story.stones){const [x,y]=rim(s.x,s.z,lens+19),lit=story.state.seen.includes(s.id);
-   if(lit){d.shadowColor="#7ff0d2";d.shadowBlur=18;}diamond(x,y,15,lit?"#7ff0d2":"#2a3248","#cfa85f");d.shadowBlur=0;}
+   if(lit){d.shadowColor="#7ff0d2";d.shadowBlur=18;}diamond(x,y,15,lit?"#7ff0d2":"#2a3248","#ff9a3c");d.shadowBlur=0;}
   if(target){const [a,b]=rel(target.x,target.z),inside=Math.hypot(a,b)<lens-10;
    const [x,y]=inside?[C+a,C+b]:rim(target.x,target.z,lens-3),pulse=1+.15*Math.sin(time*5);
-   d.shadowColor="#7ff0d2";d.shadowBlur=16;diamond(x,y,14*pulse,"#7ff0d2","#141a2a");d.shadowBlur=0;}
+   d.shadowColor="#7ff0d2";d.shadowBlur=16;diamond(x,y,14*pulse,"#7ff0d2","#0c0c12");d.shadowBlur=0;}
  }
 
  // ---- things pinned to the world ----
@@ -157,21 +162,20 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
 
  const WEAPON={warden:"Your sword",seer:"Your staff",stalker:"Your blade"};
  const label=name=>name==="Own Weapon"?WEAPON[heroes.current()]||"Your weapon":name;
+ const KINDS={All:()=>true,Gear:i=>!!i.slot,Food:i=>!!i.use,Goods:i=>!i.slot&&!i.use};let filter="All";
  function satchel(){
   const counts={};for(const i of ["Own Weapon",...story.state.items])counts[i]=(counts[i]||0)+1;
-  const names=Object.keys(counts),worn=Object.values(story.worn());if(!counts[chosen])chosen=names[0];
+  const held=story.worn(),worn=Object.values(held),names=Object.keys(counts).filter(n=>KINDS[filter](ITEMS[n]||{}));
+  if(!names.includes(chosen))chosen=names[0];
   $("#purse").textContent=`${story.state.gold} gold`;
-  const ring=$("#ring");ring.querySelectorAll("button").forEach(b=>b.remove());
-  const slots=Math.max(8,names.length);
-  for(let i=0;i<slots;i++){
-   const name=names[i],a=i/slots*Math.PI*2-Math.PI/2,b=el("button","slot"+(name?"":" bare")+(worn.includes(name)?" worn":""));
-   b.style.left=50+Math.cos(a)*41+"%";b.style.top=50+Math.sin(a)*41+"%";b.disabled=!name;
-   if(name){b.innerHTML=svg(ICONS[ITEMS[name]?.icon||"gem"]);if(counts[name]>1)b.append(el("small","",counts[name]));b.setAttribute("aria-label",label(name)+(worn.includes(name)?", equipped":""));b.setAttribute("aria-pressed",name===chosen);b.addEventListener("click",()=>{chosen=name;satchel();});}
-   else b.setAttribute("aria-hidden","true");
-   ring.append(b);
-  }
+  $("#worn").replaceChildren(...[["Weapon",held.weapon],["Left hand",held.hand],["Charm",held.charm]].map(([slot,n])=>{const d=el("div","",n?label(n):"Empty");d.prepend(el("small","",slot));return d;}));
+  $("#filters").replaceChildren(...Object.keys(KINDS).map(k=>{const b=el("button","",k);b.setAttribute("aria-pressed",k===filter);b.addEventListener("click",()=>{filter=k;satchel();});return b;}));
+  $("#bag").replaceChildren(...names.map(name=>{const b=el("button","slot"+(worn.includes(name)?" worn":""));
+   b.innerHTML=svg(ICONS[ITEMS[name]?.icon||"gem"]);b.append(el("span","",label(name)));if(counts[name]>1)b.append(el("small","",counts[name]));
+   b.setAttribute("aria-pressed",name===chosen);b.addEventListener("click",()=>{chosen=name;satchel();});return b;}));
+  if(!names.length)$("#bag").append(el("p","empty","Nothing here yet."));
+  $("#detail").hidden=!chosen;if(!chosen)return;
   const item=ITEMS[chosen]||{},on=worn.includes(chosen);
-  $("#heart").innerHTML=svg(ICONS[item.icon||"gem"]);
   $("#itemName").textContent=label(chosen);
   $("#itemText").textContent=(on?"Equipped. ":"")+(item.text||"");
   const button=$("#useItem");button.hidden=!item.use&&!item.slot;button.textContent=item.use==="drink"?"Drink":item.use==="eat"?"Eat":on?"Unequip":"Equip";
@@ -183,15 +187,17 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
  function atlas(){
   a.drawImage(worldImage(),0,0,600,600);
   const cell=600/GRID;
-  for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++)if(seen[i*GRID+j]!=="1"){a.fillStyle="#141a2ac4";a.fillRect(i*cell,j*cell,cell,cell);}
+  for(let i=0;i<GRID;i++)for(let j=0;j<GRID;j++)if(seen[i*GRID+j]!=="1"){a.fillStyle="#0c0c12c4";a.fillRect(i*cell,j*cell,cell,cell);}
   a.font="italic 27px Cardo, serif";a.textAlign="center";a.textBaseline="middle";a.lineJoin="round";
-  for(const zone of ZONES){const at={hollow:[-2,-42],pines:[-4,-98],twisted:[-106,-18],marsh:[98,30],meadow:[2,92]}[zone.id],words=title(zone.name).split(" "),last=words.pop(),lines=[words.join(" "),last].filter(Boolean);
-   lines.forEach((text,k)=>{const x=to(at[0]),y=to(at[1])+(k-(lines.length-1)/2)*28;a.lineWidth=5;a.strokeStyle="#141a2a";a.strokeText(text,x,y);a.fillStyle="#ece3cc";a.fillText(text,x,y);});}
-  const pin=(x,z,fill,r)=>{a.beginPath();a.moveTo(to(x),to(z)-r);a.lineTo(to(x)+r*.72,to(z));a.lineTo(to(x),to(z)+r);a.lineTo(to(x)-r*.72,to(z));a.closePath();a.fillStyle=fill;a.fill();a.lineWidth=3;a.strokeStyle="#141a2a";a.stroke();};
-  for(const s of story.stones)pin(s.x,s.z,story.state.seen.includes(s.id)?"#7ff0d2":"#8d93a8",14);
-  pin(-45,40,"#cfa85f",14);
+  for(const zone of ZONES){const at={arch:[-80,28],hall:[-20,-100],court:[78,-84],keep:[92,58],vault:[0,120],hollow:[-2,-42],pines:[-4,-98],twisted:[-106,-18],marsh:[98,30],meadow:[2,92]}[zone.id],words=title(zone.name).split(" "),last=words.pop(),lines=[words.join(" "),last,...(!LAKE&&!isOpen(story.state,zone.id)?["(closed)"]:[])].filter(Boolean);
+   lines.forEach((text,k)=>{const x=to(at[0]),y=to(at[1])+(k-(lines.length-1)/2)*28;a.lineWidth=5;a.strokeStyle="#0c0c12";a.strokeText(text,x,y);a.fillStyle="#ece3cc";a.fillText(text,x,y);});}
+  const pin=(x,z,fill,r)=>{a.beginPath();a.moveTo(to(x),to(z)-r);a.lineTo(to(x)+r*.72,to(z));a.lineTo(to(x),to(z)+r);a.lineTo(to(x)-r*.72,to(z));a.closePath();a.fillStyle=fill;a.fill();a.lineWidth=3;a.strokeStyle="#0c0c12";a.stroke();};
+  if(!LAKE)pin(-45,40,"#ff9a3c",14);
   const g=goal(here.x,here.z);if(g){pin(g.x,g.z,"#7ff0d2",12);a.beginPath();a.arc(to(g.x),to(g.z),20,0,7);a.lineWidth=3;a.strokeStyle="#7ff0d2";a.stroke();}
   a.beginPath();a.arc(to(here.x),to(here.z),9,0,7);a.fillStyle="#fff";a.fill();a.lineWidth=4;a.strokeStyle="#e25b4a";a.stroke();
+  for(const p of peers())pin(p.x,p.z,"#ff6b00",11);
+  $("#atlasYou").textContent=`You: ${Math.round(here.x)}, ${Math.round(here.z)}`;
+  $("#atlasTap").textContent=mark?`Waymark: ${Math.round(mark.x)}, ${Math.round(mark.z)}`:"Tap to set a waymark";
   $("#clearMark").hidden=!mark;
  }
  atlasCanvas.addEventListener("click",e=>{const r=atlasCanvas.getBoundingClientRect(),n=v=>Math.round(v*2*LIMIT-LIMIT);setMark({x:n((e.clientX-r.left)/r.width),z:n((e.clientY-r.top)/r.height)});atlas();});
@@ -218,21 +224,23 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView}){
   get goal(){return current;},
   get waylight(){return waylightOn;},
   toast,banner,reveal,converse,damage,closeCodex,
+  waymark(x,z){setMark({x:Math.round(x),z:Math.round(z)});},
   update(dt,{player,yaw,camera,action,inside,time}){
    here={x:player.x,z:player.z};current=goal(player.x,player.z);
    if(mark&&Math.hypot(player.x-mark.x,player.z-mark.z)<5){setMark(null);toast("You reached your waymark.");}
    drawDial(player,yaw,current,time);
+   const spot=`X ${Math.round(player.x)} · Z ${Math.round(player.z)}`;if($("#coords").textContent!==spot)$("#coords").textContent=spot;
    // Name the place when you arrive somewhere new.
-   const z=zoneAt(player.x,player.z),name=inside?inside.name:Math.hypot(player.x+45,player.z-40)<26?"Hollowmere":z.name;
+   const z=zoneAt(player.x,player.z),name=inside?inside.name:LAKE?z.name:VILLAGES[villageAt(player.x,player.z)].toUpperCase();
    if(name!==place_){place_=name;$("#placeName").textContent=title(name);if(!inside&&!talk)banner(title(name));}
    const dist=current?Math.round(Math.hypot(current.x-player.x,current.z-player.z)):0;
-   $("#goalTitle").textContent=current?.title||"Wander freely";$("#goalDetail").textContent=current?current.detail:"";$("#goalDist").textContent=current&&dist>5?`${dist} paces`:"";
+   $("#goalTitle").textContent=current?.title||(story.resting?"Free time":"Wander freely");$("#goalDetail").textContent=current?current.detail:story.resting?`Next task in ${clockText(story.resting)}`:"";$("#goalDist").textContent=current&&dist>5?`${dist} paces`:"";
    // One button, many uses: fight when foes are close, otherwise do what is in reach.
    const danger=combat.foes.some(f=>Math.hypot(f.x-player.x,f.z-player.z)<6);
    let near=null;if(!action&&!danger)near=poi.find(p=>Math.hypot(player.x-p.x,player.z-p.z)<6);
    if(action&&!danger)setMode(action.kind,action.label);else if(near)setMode("inspect","Look");else setMode("attack","Attack");
    act.style.setProperty("--ready",combat.ready);
-   if(action&&!danger&&!talk){tagName.textContent=action.name;place(tag,camera,action.x,action.y,action.z);}else tag.hidden=true;
+   if(action&&action.name&&!danger&&!talk){tagName.textContent=action.name;place(tag,camera,action.x,action.y,action.z);}else tag.hidden=true;
    for(const p of story.people){let m=marks.get(p.name);if(!m){m=el("div","news");m.append(el("span"));pins.append(m);marks.set(p.name,m);}
     if(story.hasNews(p.name)&&!talk&&action?.name!==p.name&&Math.hypot(player.x-p.x,player.z-p.z)<40)place(m,camera,p.x,p.root.position.y+2.7,p.z);else m.hidden=true;}
    const draughts=story.state.items.filter(i=>i==="Healing Draught").length,heal=$("#healBtn");heal.hidden=!draughts&&combat.health>=1;$("#healCount").textContent=draughts;

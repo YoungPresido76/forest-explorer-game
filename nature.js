@@ -2,6 +2,8 @@
 import * as THREE from "three";
 import { RIVERS, PATHS, SIZE, WATER, heightAt, groundColor, pathDist, riverDist, zoneAt } from "./world.js";
 import { VILLAGE, HOUSES } from "./village.js";
+import { CENTRES } from "./verdanne.js";
+import { LAKE } from "./realm.js";
 
 export const time={value:0};
 export const windPower={value:1};
@@ -21,7 +23,7 @@ export function addWind(material,amount){
 }
 
 const smooth=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);};
-const LUSH={hollow:[1,1],pines:[.6,.8],twisted:[.7,1.1],marsh:[.45,1.2],meadow:[1,1.45]}; // [density, height]
+const LUSH={arch:[.5,.8],hall:[.2,.7],court:[.25,.7],keep:[.6,.8],vault:[.15,.6],hollow:[1,1],pines:[.6,.8],twisted:[.7,1.1],marsh:[.45,1.2],meadow:[1,1.45]}; // [density, height]
 
 // One texture pair tells the grass shader where the ground is, what colour it is and where not to grow.
 function groundMaps(){
@@ -30,8 +32,9 @@ function groundMaps(){
   const x=((i+.5)/N-.5)*SIZE,z=((j+.5)/N-.5)*SIZE,h=heightAt(x,z),k=(j*N+i)*4;
   let [density,tall]=LUSH[zoneAt(x,z).id];
   density*=smooth(1.4,2.8,pathDist(x,z))*smooth(5,6.8,riverDist(x,z))*(1-smooth(5,9,h));
-  if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<24){tall=.55;density*=smooth(5,11,Math.hypot(x-VILLAGE.x,z-VILLAGE.z));}
-  if(HOUSES.some(o=>Math.abs(x-o.x)<(o.rot%2?o.d:o.w)/2+.5&&Math.abs(z-o.z)<(o.rot%2?o.w:o.d)/2+.5))density=0;
+  if(!LAKE&&Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<24){tall=.55;density*=smooth(5,11,Math.hypot(x-VILLAGE.x,z-VILLAGE.z));}
+  if(!LAKE)for(const v of Object.values(CENTRES)){const d=Math.hypot(x-v.x,z-v.z);if(d<22){tall=.55;density*=smooth(4,10,d);}}
+  if(!LAKE&&HOUSES.some(o=>Math.abs(x-o.x)<(o.rot%2?o.d:o.w)/2+.5&&Math.abs(z-o.z)<(o.rot%2?o.w:o.d)/2+.5))density=0;
   data[k]=half(h);data[k+1]=half(density);data[k+2]=half(tall);data[k+3]=half(1);
   groundColor(x,z,h,c).convertLinearToSRGB();tint.set([c.r*255,c.g*255,c.b*255,255],k);
  }
@@ -150,7 +153,7 @@ export function groundAt(x,z){
 export function createFlags(scene){
  let r=91;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
  // [from, to, width in stones]
- const runs=[[[-45,30],[-45,53.9],2],[[-57.8,42],[-31.4,42],2],[[-58.2,41],[-55,41.7],2],[[-55,41.7],[-52,42],2],[[-31,43],[-34,42.3],2],
+ const runs=[[[-45,31],[-45,53.9],2],[[-57.8,42],[-31.4,42],2],[[-58.2,41],[-55,41.7],2],[[-55,41.7],[-52,42],2],[[-31,43],[-34,42.3],2],
   [[-12,-12.8],[-11.6,-10],2],[[-11.6,-10],[-8,-8],2],[[-8,-8],[-3.5,-6],2],[[-3.5,-6],[-.2,-4],2]];
  const spots=[];
  for(const [[ax,az],[bx,bz],wide] of runs){
@@ -167,7 +170,7 @@ export function createFlags(scene){
 }
 
 // Pollen, snow and fireflies, chosen by zone.
-const AIR={hollow:[0xfff2b0,.05,.13],pines:[0xffffff,.9,.14],twisted:[0xc59bff,-.2,.18],marsh:[0xbfff70,-.1,.2],meadow:[0xffd9e8,.25,.2]};
+const AIR={arch:[0xffb070,-.3,.14],hall:[0xaaaaaa,.3,.15],court:[0xc59bff,-.2,.17],keep:[0xffffff,.4,.12],vault:[0xff8a3a,-.5,.17],hollow:[0xfff2b0,.05,.13],pines:[0xffffff,.9,.14],twisted:[0xc59bff,-.2,.18],marsh:[0xbfff70,-.1,.2],meadow:[0xffd9e8,.25,.2]};
 export function createAir(scene){
  const N=90,p=new Float32Array(N*3);for(let i=0;i<N*3;i++)p[i]=Math.random();
  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(p,3));
@@ -185,45 +188,4 @@ export function createAir(scene){
  return (position,night)=>{const id=zoneAt(position.x,position.z).id,[c,fall,size]=AIR[id];u.player.value.copy(position);u.color.value.set(c);u.fall.value=fall;u.size.value=size*.6;
   // A few motes by day; fireflies come out after dark.
   u.fade.value=id==="pines"?.6*(1-night*.5):.12+.6*night;};
-}
-
-// Every sound is made in the browser, so there are no sound files to download.
-export function createSound(){
- let ctx,windGain,windTone,waterGain,rainGain,cricketGain,master,on=false,nextCall=4,heard=0,noise;
- function start(){
-  ctx=new (window.AudioContext||window.webkitAudioContext)();
-  noise=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  master=ctx.createGain();master.connect(ctx.destination);
-  const layer=(type,freq,q)=>{const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;s.loop=true;f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=0;s.connect(f).connect(g).connect(master);s.start(0,Math.random()*3);return {g,f};};
-  ({g:windGain,f:windTone}=layer("lowpass",420,.7));waterGain=layer("bandpass",1100,.6).g;rainGain=layer("highpass",1800,.3).g;
-  // Crickets: a high tone chopped into quick chirps.
-  const tone=ctx.createOscillator(),chop=ctx.createOscillator(),depth=ctx.createGain(),pulse=ctx.createGain();
-  tone.frequency.value=4300;chop.type="square";chop.frequency.value=17;depth.gain.value=.5;pulse.gain.value=.5;
-  cricketGain=ctx.createGain();cricketGain.gain.value=0;chop.connect(depth).connect(pulse.gain);tone.connect(pulse).connect(cricketGain).connect(master);tone.start();chop.start();
- }
- // One soft note that slides from one pitch to another.
- function note(from,to,at,length,level,type="sine"){
-  const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+at;o.type=type;
-  o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+length);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+length*.2);g.gain.exponentialRampToValueAtTime(.001,t+length);
-  o.connect(g).connect(master);o.start(t);o.stop(t+length+.05);
- }
- const owl=()=>{note(390,340,0,.45,.12);note(360,320,.6,.2,.09);note(360,310,.85,.55,.11);};
- const bird=()=>{const base=2200+Math.random()*1400;for(let i=0;i<2+Math.random()*4;i++)note(base,base*(1.15+Math.random()*.4),i*.13,.09,.05);};
- function thunder(){
-  const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),t=ctx.currentTime+.8;s.buffer=noise;f.type="lowpass";f.frequency.value=170;
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+.15);g.gain.exponentialRampToValueAtTime(.001,t+3.2);s.connect(f).connect(g).connect(master);s.start(t);s.stop(t+3.3);
- }
- document.addEventListener("visibilitychange",()=>{if(ctx)document.visibilityState==="visible"&&on?ctx.resume():ctx.suspend();});
- return {
-  toggle(){if(!ctx)start();on=!on;on?ctx.resume():ctx.suspend();return on;},
-  update(position,dt,weather,night,indoors){if(!on)return;const now=ctx.currentTime,t=time.value,wall=indoors?.35:1;
-   windGain.gain.setTargetAtTime(wall*(.04+.22*weather.wind)*(1+.45*Math.sin(t*.5)+.25*Math.sin(t*1.3)),now,.4);
-   windTone.frequency.setTargetAtTime(280+520*weather.wind+90*Math.sin(t*.7),now,.5);
-   waterGain.gain.setTargetAtTime(wall*.16*(1-smooth(4,24,riverDist(position.x,position.z))),now,.3);
-   rainGain.gain.setTargetAtTime(weather.rain*(indoors?.06:.2),now,.6);
-   cricketGain.gain.setTargetAtTime(night*(1-weather.rain)*wall*.012*(Math.sin(t*1.9)>-.3?1:0),now,.15);
-   if((nextCall-=dt)<0){nextCall=5+Math.random()*9;if(weather.rain<.3&&!indoors)night>.6?owl():night<.3&&bird();}
-   if(weather.thunder!==heard){heard=weather.thunder;thunder();}}
- };
 }

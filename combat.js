@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { collides, riverDist } from "./world.js";
 import { groundAt } from "./nature.js";
+import { LAKE } from "./realm.js";
 
 export const HEROES={
  knight:{hp:130,damage:24,range:2.6,cooldown:.85,hit:.35,clip:"1H_Melee_Attack_Slice_Horizontal"},
@@ -20,9 +21,12 @@ const KINDS={
 // The wolf's clips use other names.
 const ALIAS={Gallop:"Run",Idle_HitReact1:"Hit"};
 // The dead hold the marsh, orcs have taken the grove and wolves hunt the far woods and meadow.
-const SPAWNS=[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["dead_woman",90,-10],["dead_man",97,-27],["dead_man",86,2],["dead_woman",108,-14],
+const LAKE_SPAWNS=[["orc_raider",64,56],["orc_raider",74,54],["dead_man",70,62],["dead_woman",77,62],["orc_raider",68,38],["orc_brute",0,94],["wolf",-48,-44],["wolf",44,-76]];
+const SPAWNS=LAKE?LAKE_SPAWNS:[["dead_man",62,-30],["dead_woman",70,-17],["dead_man",82,-38],["dead_woman",90,-10],["dead_man",97,-27],["dead_man",86,2],["dead_woman",108,-14],
  ["orc_raider",-78,20],["orc_raider",-94,-8],["orc_brute",-104,18],["orc_raider",-99,26],["orc_raider",-88,4],
- ["wolf",-14,-78],["wolf",-19,-82],["wolf",-30,-104],["wolf",-6,96],["wolf",-11,101],["wolf",54,70]];
+ ["wolf",12,-92],["wolf",18,-100],["wolf",8,-106],["wolf",38,104],["wolf",46,110],["wolf",34,112],["wolf",50,100],["wolf",42,120],
+ // Bramblewick's own pack, across the stream.
+ ["wolf",40,-38],["wolf",38,-28],["wolf",36,-45]];
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 
@@ -41,7 +45,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
  }
  function strike(f,amount){
   f.hp-=amount;f.alert=true;f.returning=false;onHit(f.x,f.root.position.y+f.kind.height-.3,f.z,Math.round(amount),false);
-  if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead,f.kind.loot);return;}
+  if(f.hp<=0){f.state="dead";f.clock=45;f.back.visible=f.fill.visible=false;play(f,"Death",true);reward(f.kind.gold,!!f.kind.dead,f.kind.loot,f);return;}
   if(f.state!=="swing"){f.state="hurt";f.clock=.35;play(f,"Hit",true,.35);}
  }
 
@@ -52,7 +56,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
   get maxHealth(){return maxHealth;},
   get ready(){return 1-Math.max(0,cooldown)/span;},
   get hurting(){return down?1:flash;},
-  get foes(){return foes.filter(f=>f.state!=="dead").map(f=>({x:f.x,z:f.z,alert:f.alert}));},
+  get foes(){return foes.filter(f=>f.state!=="dead").map(f=>({type:f.type,x:f.x,z:f.z,alert:f.alert}));},
   heal(amount){health=Math.min(1,health+amount);},
   async load(loadModel){
    const models=Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async id=>[id,await loadModel("enemy:"+id)])));
@@ -63,7 +67,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
     root.traverse(o=>{if(o.isMesh)o.frustumCulled=false;});
     const mixer=new THREE.AnimationMixer(root),actions={};for(const clip of gltf.animations){const name=clip.name.split("|").pop();actions[ALIAS[name]||name]=mixer.clipAction(clip);}
     const back=bar(0x1a0f0f,.9,.09,10),fill=bar(0xd9534f,.86,.06,11);scene.add(root,back,fill);
-    const f={kind,root,mixer,actions,back,fill,home:{x,z},alert:false,current:null,cool:0};rise(f);foes.push(f);
+    const f={type:id,kind,root,mixer,actions,back,fill,home:{x,z},alert:false,current:null,cool:0};rise(f);foes.push(f);
    }
   },
   // Start an attack. Returns the direction the hero should face, or null if not ready.
@@ -76,7 +80,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
    cooldown=span=spec.cooldown;swing=Math.min(spec.cooldown,.7);pending={spec,target:best,clock:spec.hit};
    return best?angle(best.x-player.x,best.z-player.z):aim.facing;
   },
-  update(dt,player,hero){
+  update(dt,player,hero,sneaking=false){
    const spec=HEROES[hero]||HEROES.knight;cooldown-=dt;swing-=dt;sinceHurt+=dt;flash=Math.max(0,flash-dt*2.5);
    if(down>0){down-=dt;if(down<=0){down=0;health=1;flash=0;return {respawn:true};}}
    else if(sinceHurt>6)health=Math.min(1,health+dt*.06);
@@ -106,8 +110,9 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
      // Once it gives up, a foe goes all the way home before it looks for you again.
      if(f.returning){if(far<6)f.returning=false;}
-     else if(far>30||(f.alert&&(d>26||down))){f.returning=true;f.alert=false;}
-     else if(d<(f.kind.sight||13)&&!down)f.alert=true;
+     else if(far>30||(f.alert&&(d>(sneaking&&f.hp===f.kind.hp?9:26)||down))){f.returning=true;f.alert=false;}
+     // Creeping low, you are only noticed within a few paces.
+     else if(d<(sneaking?3.5:f.kind.sight||13)&&!down)f.alert=true;
      const goal=f.alert?player:f.home,gx=goal.x-f.x,gz=goal.z-f.z,gap=Math.hypot(gx,gz);
      if(gap>(f.alert?1.7:.6)){
       const speed=f.alert?f.kind.speed:f.kind.walk,heading=angle(gx,gz),wet=riverDist(f.x,f.z);

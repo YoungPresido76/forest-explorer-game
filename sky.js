@@ -63,6 +63,8 @@ export function createSky(scene,{hemi,sun,preset="flow"}){
   state,
   get mode(){return mode;},
   set mode(m){mode=m;},
+  // Sleep through the night. Does nothing by day, or when the hour is pinned.
+  morning(){if(mode!=="flow"||(hour>=.27&&hour<=.755))return false;hour=.3;since=5;return true;},
   update(dt,camera,player,weather){
    if(mode==="flow"){hour=(hour+dt/DAY)%1;if((since+=dt)>5){since=0;try{localStorage.setItem("forest-hour",hour.toFixed(3));}catch{}}}
    const h=mode==="flow"?hour:PRESETS[mode];
