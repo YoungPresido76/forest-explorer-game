@@ -14,7 +14,7 @@ export const GOODS={
 export const PRICE={"Wolf Pelt":9,"Orc Tusk":16,"Old Silver Ring":30,"Iron Key":12,"Wolf Charm":18,"Faded Map Scrap":8,"Moonstone":45,"Hunter's Knife":20};
 
 // Sold by one trader in every village, for Chillverse diamonds.
-const POTION_SELLERS=["Tam","Old Bracken","Sister Anwe","Hesk the Herbwife","Pim the Shepherd"],POTION_PRICE=1000;
+const POTION_SELLERS=["Tam","Old Bracken","Sister Anwe","Hesk the Herbwife","Pim the Shepherd"],POTION_PRICE=1000,POTION_CAP=10,SHIELD_PRICE=300;
 export function createShop({story,consume,toast}){
  const box=document.createElement("div");box.id="shop";box.setAttribute("role","dialog");box.hidden=true;document.body.append(box);
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -35,10 +35,13 @@ export function createShop({story,consume,toast}){
   const server=POTION_SELLERS.includes(name)&&hooks.server?.ready()?hooks.server:null;
   if(server){
    sheet.append(el("h3","",`Potions · ${server.diamonds()} diamonds`));
-   for(const [kind,label] of[["health","Health potion"],["damage","Damage potion"]])
+   const left=server.shield();
+   for(const [kind,label,price] of[["health","Health potion",POTION_PRICE],["damage","Damage potion",POTION_PRICE],["shield","Shield potion",SHIELD_PRICE]]){
+    const held=kind!=="shield"?server.stats()[kind]>=POTION_CAP:left>0;
+    const note=kind==="shield"?(left?`Holding for ${Math.ceil(left/60000)} more min`:`${price} diamonds. Half harm for 10 minutes`):`${price} diamonds. +1 ${kind} for good (${server.stats()[kind]} of ${POTION_CAP})`;
     // Diamonds are real, so buying takes two taps.
-    sheet.append(row(label,`${POTION_PRICE} diamonds. +1 ${kind} for good (now +${server.stats()[kind]})`,sure===kind?"Confirm":"Buy",server.diamonds()<POTION_PRICE,()=>{
-     if(sure!==kind){sure=kind;return;}sure=null;server.buy(kind).then(()=>{if(done)render();});}));
+    sheet.append(row(label,note,held?(kind==="shield"?"Active":"Max"):sure===kind?"Confirm":"Buy",held||server.diamonds()<price,()=>{
+     if(sure!==kind){sure=kind;return;}sure=null;server.buy(kind).then(()=>{if(done)render();});}));}
   }
   sheet.append(el("h3","","They'll buy"));
   const mine=g.buys.filter(i=>save.items.includes(i));
