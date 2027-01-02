@@ -30,9 +30,16 @@ const SPAWNS=LAKE?LAKE_SPAWNS:[["dead_man",62,-30],["dead_woman",70,-17],["dead_
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 
-export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}){
+const DOWN_MS=60000,SAFE_MS=5000,DOWN_KEY="forest-down";
+export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{},rivals=()=>[],strikeRival=()=>{},potions=()=>({health:0,damage:0})}){
  const foes=[],bolts=[];
- let health=1,maxHealth=130,span=1,cooldown=0,swing=0,pending=null,sinceHurt=99,down=0,flash=0;
+ let health=1,maxHealth=130,span=1,cooldown=0,swing=0,pending=null,sinceHurt=99,down=0,flash=0,safeUntil=0;
+ // Kept on the device, so reopening the game does not skip the wait.
+ let downUntil=0;try{downUntil=Math.min(Number(localStorage.getItem(DOWN_KEY))||0,Date.now()+DOWN_MS);}catch{}
+ if(downUntil){down=Math.max(.001,(downUntil-Date.now())/1000);health=0;}
+ const remember=()=>{try{downUntil?localStorage.setItem(DOWN_KEY,downUntil):localStorage.removeItem(DOWN_KEY);}catch{}};
+ const fall=()=>{health=0;downUntil=Date.now()+DOWN_MS;down=DOWN_MS/1000;pending=null;remember();};
+ const safe=()=>Date.now()<safeUntil;
  const bar=(color,w,h,order)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({color,depthTest:false}));s.scale.set(w,h,1);s.renderOrder=order;return s;};
 
  function play(f,name,once,length){
@@ -51,6 +58,14 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
 
  return {
   get down(){return down>0;},
+  get respawnIn(){return Math.max(0,Math.ceil((downUntil-Date.now())/1000));},
+  // A blow from another player. Nothing lands on the fallen or the newly risen.
+  hurt(amount,at){
+   if(down||safe())return null;const dealt=Math.max(1,Math.round(amount*guard()));
+   health-=dealt/maxHealth;sinceHurt=0;flash=1;onHit(at.x,at.y+2,at.z,dealt,true);
+   if(health<=0)fall();
+   return {dealt,slain:health<=0};
+  },
   get swinging(){return swing>0;},
   get health(){return health;},
   get maxHealth(){return maxHealth;},
@@ -77,24 +92,29 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
    for(const f of foes){if(f.state==="dead"||f.state==="rise")continue;const dx=f.x-player.x,dz=f.z-player.z,d=Math.hypot(dx,dz);if(d>spec.range+1)continue;
     const off=Math.abs(Math.atan2(Math.sin(angle(dx,dz)-aim.facing),Math.cos(angle(dx,dz)-aim.facing)));
     if(aim.strict&&off>.6)continue;if(d+off<score){score=d+off;best=f;}}
+   // Other players must be in front of you, so nobody is struck by accident.
+   for(const r of rivals()){const dx=r.x-player.x,dz=r.z-player.z,d=Math.hypot(dx,dz);if(d>spec.range+1)continue;
+    const off=Math.abs(Math.atan2(Math.sin(angle(dx,dz)-aim.facing),Math.cos(angle(dx,dz)-aim.facing)));
+    if(off<=.6&&d+off<score){score=d+off;best={rival:true,id:r.id,x:r.x,z:r.z,state:"",root:{position:{y:groundAt(r.x,r.z)}}};}}
    cooldown=span=spec.cooldown;swing=Math.min(spec.cooldown,.7);pending={spec,target:best,clock:spec.hit};
    return best?angle(best.x-player.x,best.z-player.z):aim.facing;
   },
   update(dt,player,hero,sneaking=false){
    const spec=HEROES[hero]||HEROES.knight;cooldown-=dt;swing-=dt;sinceHurt+=dt;flash=Math.max(0,flash-dt*2.5);
-   if(down>0){down-=dt;if(down<=0){down=0;health=1;flash=0;return {respawn:true};}}
+   maxHealth=spec.hp+potions().health;
+   if(down>0){down=Math.max(0,(downUntil-Date.now())/1000);if(!down){downUntil=0;remember();health=1;flash=0;safeUntil=Date.now()+SAFE_MS;return {respawn:true};}}
    else if(sinceHurt>6)health=Math.min(1,health+dt*.06);
    if(pending&&(pending.clock-=dt)<=0){
     const {spec:s,target}=pending;pending=null;
     if(target&&target.state!=="dead"&&!down){
-     const damage=s.damage*damageBonus();
+     const damage=s.damage*damageBonus()+potions().damage;
      if(s.bolt){const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.28),new THREE.MeshBasicMaterial({color:0x9fd8ff}));orb.position.set(player.x,player.y+1.4,player.z);scene.add(orb);bolts.push({orb,target,damage});}
-     else if(Math.hypot(target.x-player.x,target.z-player.z)<s.range+.4)strike(target,damage);
+     else if(Math.hypot(target.x-player.x,target.z-player.z)<s.range+(target.rival?1.5:.4))target.rival?strikeRival(target.id,damage):strike(target,damage);
     }
    }
    for(let i=bolts.length-1;i>=0;i--){const b=bolts[i],aim=new THREE.Vector3(b.target.x,b.target.root.position.y+1.1,b.target.z),gap=aim.sub(b.orb.position),step=dt*22;
     b.orb.rotation.y+=dt*9;
-    if(gap.length()<=step||b.target.state==="dead"){if(b.target.state!=="dead")strike(b.target,b.damage);scene.remove(b.orb);b.orb.geometry.dispose();b.orb.material.dispose();bolts.splice(i,1);}
+    if(gap.length()<=step||b.target.state==="dead"){if(b.target.state!=="dead")b.target.rival?strikeRival(b.target.id,b.damage):strike(b.target,b.damage);scene.remove(b.orb);b.orb.geometry.dispose();b.orb.material.dispose();bolts.splice(i,1);}
     else b.orb.position.addScaledVector(gap.normalize(),step);}
    for(const f of foes){
     const dx=player.x-f.x,dz=player.z-f.z,d=Math.hypot(dx,dz);
@@ -104,7 +124,7 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
     f.clock-=dt;f.cool-=dt;
     if(f.state==="rise"||f.state==="hurt"){if(f.clock<=0)f.state="roam";}
     else if(f.state==="swing"){
-     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down){health-=f.kind.damage*guard()/spec.hp;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0){health=0;down=3;pending=null;}}}
+     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down&&!safe()){health-=f.kind.damage*guard()/maxHealth;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0)fall();}}
      if(f.clock<=0)f.state="roam";
     }else{
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
@@ -145,7 +165,6 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{}}
     const show=f.alert||f.hp<f.kind.hp;f.back.visible=f.fill.visible=show;
     f.back.position.set(f.x,f.root.position.y+f.kind.height,f.z);f.fill.position.copy(f.back.position);f.fill.scale.x=.86*Math.max(0,f.hp/f.kind.hp);
    }
-   maxHealth=spec.hp;
    return {};
   }
  };

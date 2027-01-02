@@ -10,6 +10,8 @@ const WHY={
  out_of_order:"There is other work to finish first.",
  no_access:"Verdanne is not open to you yet.",
  not_ready:"That task is not ready to hand in.",
+ insufficient_funds:"Not enough diamonds.",
+ you_are_sealed:"Your account cannot spend diamonds right now.",
  nothing_here:"There is nothing left to find here.",
  already_dug:"You have dug here today. Try again tomorrow."
 };
@@ -17,7 +19,7 @@ const OFFLINE="Could not reach Chillverse. Try again.";
 
 export function connect(save,commit,toast){
  if(!hosted)return;
- let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null,asked=0,retry=0,energy=0,energyAt=0,digs={};const sent=new Set();
+ let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null,asked=0,retry=0,energy=0,energyAt=0,digs={},stats={health:0,damage:0},diamonds=0;const sent=new Set();
  // Same refill rate as Chillverse: full in 53 hours. Saves asking just to be refused.
  const energyNow=()=>Math.min(200,energy+(Date.now()-energyAt)/1000*200/(53*3600));
  // One call at a time, so answers are applied in the order they were asked for.
@@ -34,6 +36,7 @@ export function connect(save,commit,toast){
    const {seconds,energy:cost,xp}=data.tasks[id];if(TASKS[id])Object.assign(TASKS[id],{ms:seconds*1000,energy:cost,xp});
   }
   energy=Number(data.energy);energyAt=Date.now();
+  stats=data.stats||stats;diamonds=Number(data.diamonds??diamonds);
   digs=Object.fromEntries(Object.entries(data.dig||{}).map(([village,at])=>[village,Date.parse(at)+offset]));
   for(const id in TASKS){
    const task=TASKS[id];if(task.map)continue;
@@ -72,6 +75,12 @@ export function connect(save,commit,toast){
    queue(async()=>{apply(await call("verdanne_accept",{p_task:id}));toast(`${TASKS[id].title}: ${TASKS[id].energy} energy used.`,true);}).then(()=>{busy=false;});
   },
   progress:record,
+  stats:()=>stats,
+  diamonds:()=>diamonds,
+  buy(kind){
+   if(busy)return Promise.resolve();busy=true;
+   return queue(async()=>{apply(await call("verdanne_buy_potion",{p_kind:kind}));toast(`+1 ${kind}, for good. You now have +${stats[kind]}.`,true);}).then(()=>{busy=false;});
+  },
   canDig:village=>digs[village]<=Date.now(),
   dig(village){
    if(busy)return;busy=true;
