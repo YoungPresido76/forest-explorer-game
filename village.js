@@ -13,7 +13,7 @@ export const HOUSES=[
   // Two long tables for company.
   ["Table_Large",-3,1],["Bench",-3,1.9],["Bench",-3,.1],["Table_Plate",-3,1,.81],["Mug",-3.5,1,.81],
   ["Table_Large",3.2,1.8],["Bench",3.2,2.7],["Bench",3.2,.9],["CandleStick_Triple",3.2,1.8,.81]],lanterns:[[-3,-5],[0,-5],[3,-5]]},
- {name:"TRAVELLERS' LONGHOUSE",x:-30,z:22,w:8,d:12,rot:0,wall:"Plaster",chimney:true,items:[
+ {name:"PLAYERS' KEEP",x:-30,z:22,w:8,d:12,rot:0,wall:"Plaster",chimney:true,items:[
   ["Bed_Twin1",-3,-4.6],["Bed_Twin1",-3,-1.8],["Bed_Twin1",-3,1],["Bed_Twin1",3,-4.6],["Bed_Twin1",3,-1.8],["Bed_Twin1",3,1],
   ["Nightstand_Shelf",-1.6,-5.4],["Nightstand_Shelf",1.6,-5.4],["Bookcase_2",0,-5.6],
   ["Table_Large",-2.2,3.8],["Bench",-2.2,4.7],["Bench",-2.2,2.9],["CandleStick_Triple",-2.2,3.8,.81],["Chair_1",3,3.6,0,-1.57],["Cauldron",3.2,5]],lanterns:[[-2,-6],[2,-6]]},
@@ -37,7 +37,9 @@ export const SEATS={},BEDS={};
 export const CAMP={x:-17,z:16};
 const CAMP_SEATS=[["camp1",-18.8,16],["camp2",-17.45,14.3],["camp3",-15.9,14.35],["camp4",-15.4,17.1],["camp5",-16.7,17.85]];
 const HALF=Math.PI/2;
-const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-47.8,27.9,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-48.5,26.1,0],innTam:["Bench",-47.5,26.1,0],bench:["Bench",-42.6,45.5,-HALF]};
+const SEAT_SPOTS={maren:["Chair_1",-45.2,56.8,-HALF],borin:["Stool",-60.2,42.2,HALF],ilsa:["Bench",-47.8,27.9,Math.PI],tam:["Stool",-28.1,42.9,-HALF],innBorin:["Bench",-48.5,26.1,0],innTam:["Bench",-47.5,26.1,0],bench:["Bench",-42.6,45.5,-HALF],
+ // Places for the travellers at the tables in the Players' Keep.
+ keep1:["Bench",-32.7,26.7,Math.PI],keep2:["Bench",-31.7,26.7,Math.PI],keep3:["Bench",-32.7,24.9,0],keep4:["Bench",-31.7,24.9,0],keep5:["Chair_1",-27,25.6,-HALF]};
 // The warm panes behind every window; the sky fades them in at night.
 export const windowGlow=new THREE.MeshBasicMaterial({color:0xffb04a,transparent:true,opacity:0,toneMapped:false,depthWrite:false,fog:false});
 
@@ -182,6 +184,18 @@ export function buildVillage(scene,models,heightAt){
   windowsAt(x,z){
    if(!this.insideHouse(x,z))return [];
    return windows.filter(w=>Math.hypot(x-w.x,z-w.z)<2.3&&!(dark>.5&&!w.open)).map(w=>({kind:"open",label:w.open?"Close":"Open",name:"Window",x:w.x,lo:w.y-.7,y:w.y+.8,z:w.z,run:()=>{w.open=!w.open;}}));
+  },
+  // True when no wall stands between two spots. An open doorway can be looked through.
+  sees(x0,z0,x1,z1){
+   const len=Math.hypot(x1-x0,z1-z0),steps=Math.ceil(len/.2);let was=this.insideHouse(x0,z0);
+   for(let i=1;i<=steps;i++){
+    const k=i/steps;if((1-k)*len<.2)break;
+    const x=x0+(x1-x0)*k,z=z0+(z1-z0)*k,now=this.insideHouse(x,z);if(now===was)continue;
+    const name=(now||was).name;
+    if(!doors.some(d=>d.name===name&&d.open>.6&&Math.hypot(x-d.x,z-d.z)<1.4))return false;
+    was=now;
+   }
+   return true;
   },
   insideHouse:(x,z)=>houses.find(h=>x>h.box.min.x&&x<h.box.max.x&&z>h.box.min.z&&z<h.box.max.z),
   update(x,z,dt,inside,firstPerson,walkers=[]){
