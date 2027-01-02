@@ -30,6 +30,10 @@ const SPAWNS=LAKE?LAKE_SPAWNS:[["dead_man",62,-30],["dead_woman",70,-17],["dead_
 const angle=(dx,dz)=>Math.atan2(dx,dz);
 const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
 
+// Nothing and nobody can do harm on the ground just outside Bramblewick's north gate.
+export const HAVEN={x:-4.1,z:-49.4,r:12};
+export const sheltered=(x,z)=>!LAKE&&Math.hypot(x-HAVEN.x,z-HAVEN.z)<=HAVEN.r;
+
 const DOWN_MS=60000,SAFE_MS=5000,DOWN_KEY="forest-down";
 export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{},rivals=()=>[],strikeRival=()=>{},potions=()=>({health:0,damage:0})}){
  const foes=[],bolts=[];
@@ -59,12 +63,12 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{},
  return {
   get down(){return down>0;},
   get respawnIn(){return Math.max(0,Math.ceil((downUntil-Date.now())/1000));},
-  // A blow from another player. Nothing lands on the fallen or the newly risen.
-  hurt(amount,at){
-   if(down||safe())return null;const dealt=Math.max(1,Math.round(amount*guard()));
-   health-=dealt/maxHealth;sinceHurt=0;flash=1;onHit(at.x,at.y+2,at.z,dealt,true);
+  // A blow from another player, already judged and measured by the server.
+  struck({dealt,slain,hp},at){
+   if(down||safe())return false;
+   health=slain?0:Math.min(health-dealt/maxHealth,hp);sinceHurt=0;flash=1;onHit(at.x,at.y+2,at.z,dealt,true);
    if(health<=0)fall();
-   return {dealt,slain:health<=0};
+   return true;
   },
   get swinging(){return swing>0;},
   get health(){return health;},
@@ -108,31 +112,31 @@ export function createCombat(scene,{reward,damageBonus,guard=()=>1,onHit=()=>{},
     const {spec:s,target}=pending;pending=null;
     if(target&&target.state!=="dead"&&!down){
      const damage=s.damage*damageBonus()+potions().damage;
-     if(s.bolt){const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.28),new THREE.MeshBasicMaterial({color:0x9fd8ff}));orb.position.set(player.x,player.y+1.4,player.z);scene.add(orb);bolts.push({orb,target,damage});}
-     else if(Math.hypot(target.x-player.x,target.z-player.z)<s.range+(target.rival?1.5:.4))target.rival?strikeRival(target.id,damage):strike(target,damage);
+     if(s.bolt){const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.28),new THREE.MeshBasicMaterial({color:0x9fd8ff}));orb.position.set(player.x,player.y+1.4,player.z);scene.add(orb);bolts.push({orb,target,damage,spec:s});}
+     else if(Math.hypot(target.x-player.x,target.z-player.z)<s.range+(target.rival?1.5:.4))target.rival?strikeRival(target.id,s):strike(target,damage);
     }
    }
    for(let i=bolts.length-1;i>=0;i--){const b=bolts[i],aim=new THREE.Vector3(b.target.x,b.target.root.position.y+1.1,b.target.z),gap=aim.sub(b.orb.position),step=dt*22;
     b.orb.rotation.y+=dt*9;
-    if(gap.length()<=step||b.target.state==="dead"){if(b.target.state!=="dead")b.target.rival?strikeRival(b.target.id,b.damage):strike(b.target,b.damage);scene.remove(b.orb);b.orb.geometry.dispose();b.orb.material.dispose();bolts.splice(i,1);}
+    if(gap.length()<=step||b.target.state==="dead"){if(b.target.state!=="dead")b.target.rival?strikeRival(b.target.id,b.spec):strike(b.target,b.damage);scene.remove(b.orb);b.orb.geometry.dispose();b.orb.material.dispose();bolts.splice(i,1);}
     else b.orb.position.addScaledVector(gap.normalize(),step);}
    for(const f of foes){
-    const dx=player.x-f.x,dz=player.z-f.z,d=Math.hypot(dx,dz);
+    const dx=player.x-f.x,dz=player.z-f.z,d=Math.hypot(dx,dz),haven=sheltered(player.x,player.z);
     f.root.visible=d<55;
     if(f.state==="dead"){if((f.clock-=dt)<=0&&d>18)rise(f);else if(f.root.visible)f.mixer.update(dt);f.back.visible=f.fill.visible=false;continue;}
     if(!f.root.visible){f.back.visible=f.fill.visible=false;continue;}
     f.clock-=dt;f.cool-=dt;
     if(f.state==="rise"||f.state==="hurt"){if(f.clock<=0)f.state="roam";}
     else if(f.state==="swing"){
-     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down&&!safe()){health-=f.kind.damage*guard()/maxHealth;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0)fall();}}
+     if(f.landed===false&&f.clock<=.55){f.landed=true;if(d<2.2&&!down&&!safe()&&!haven){health-=f.kind.damage*guard()/maxHealth;sinceHurt=0;flash=1;onHit(player.x,player.y+2,player.z,f.kind.damage,true);if(health<=0)fall();}}
      if(f.clock<=0)f.state="roam";
     }else{
      const far=Math.hypot(f.x-f.home.x,f.z-f.home.z);
      // Once it gives up, a foe goes all the way home before it looks for you again.
      if(f.returning){if(far<6)f.returning=false;}
-     else if(far>30||(f.alert&&(d>(sneaking&&f.hp===f.kind.hp?9:26)||down))){f.returning=true;f.alert=false;}
+     else if(far>30||(f.alert&&(d>(sneaking&&f.hp===f.kind.hp?9:26)||down||haven))){f.returning=true;f.alert=false;}
      // Creeping low, you are only noticed within a few paces.
-     else if(d<(sneaking?3.5:f.kind.sight||13)&&!down)f.alert=true;
+     else if(d<(sneaking?3.5:f.kind.sight||13)&&!down&&!haven)f.alert=true;
      const goal=f.alert?player:f.home,gx=goal.x-f.x,gz=goal.z-f.z,gap=Math.hypot(gx,gz);
      if(gap>(f.alert?1.7:.6)){
       const speed=f.alert?f.kind.speed:f.kind.walk,heading=angle(gx,gz),wet=riverDist(f.x,f.z);

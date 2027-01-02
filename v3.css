@@ -87,3 +87,6 @@
 @media (max-width:360px){#objective{left:128px;padding:10px}#objective small{font-size:11px}}
 /* Double tap sets your spawn point. */
 #hud #coords{pointer-events:auto;touch-action:manipulation;cursor:pointer}
+#shieldChip{position:absolute;left:10px;top:calc(var(--top) + 206px);border-radius:20px;padding:5px 12px;font-size:12px;font-weight:700;background:rgba(40,90,140,.75);color:#fff;font-variant-numeric:tabular-nums}
+#shieldChip[hidden]{display:none}
+@media (max-width:360px),(orientation:landscape) and (max-height:520px){#shieldChip{top:calc(var(--top) + 176px)}}

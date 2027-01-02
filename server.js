@@ -13,13 +13,15 @@ const WHY={
  insufficient_funds:"Not enough diamonds.",
  you_are_sealed:"Your account cannot spend diamonds right now.",
  nothing_here:"There is nothing left to find here.",
- already_dug:"You have dug here today. Try again tomorrow."
+ already_dug:"You have dug here today. Try again tomorrow.",
+ potion_cap:"You have had all ten of that potion.",
+ shield_active:"Your shield is still holding."
 };
 const OFFLINE="Could not reach Chillverse. Try again.";
 
 export function connect(save,commit,toast){
  if(!hosted)return;
- let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null,asked=0,retry=0,energy=0,energyAt=0,digs={},stats={health:0,damage:0},diamonds=0;const sent=new Set();
+ let db=null,loaded=false,busy=false,chain=Promise.resolve(),run=null,asked=0,retry=0,energy=0,energyAt=0,digs={},stats={health:0,damage:0},diamonds=0,shieldEnds=0,here="",hereAt=0,told=Promise.resolve(),onHit=()=>{};const sent=new Set();
  // Same refill rate as Chillverse: full in 53 hours. Saves asking just to be refused.
  const energyNow=()=>Math.min(200,energy+(Date.now()-energyAt)/1000*200/(53*3600));
  // One call at a time, so answers are applied in the order they were asked for.
@@ -37,6 +39,7 @@ export function connect(save,commit,toast){
   }
   energy=Number(data.energy);energyAt=Date.now();
   stats=data.stats||stats;diamonds=Number(data.diamonds??diamonds);
+  shieldEnds=stats.shield_until?Date.parse(stats.shield_until)+offset:0;
   digs=Object.fromEntries(Object.entries(data.dig||{}).map(([village,at])=>[village,Date.parse(at)+offset]));
   for(const id in TASKS){
    const task=TASKS[id];if(task.map)continue;
@@ -79,8 +82,17 @@ export function connect(save,commit,toast){
   diamonds:()=>diamonds,
   buy(kind){
    if(busy)return Promise.resolve();busy=true;
-   return queue(async()=>{apply(await call("verdanne_buy_potion",{p_kind:kind}));toast(`+1 ${kind}, for good. You now have +${stats[kind]}.`,true);}).then(()=>{busy=false;});
+   return queue(async()=>{apply(await call("verdanne_buy_potion",{p_kind:kind}));toast(kind==="shield"?"Shield up. Blows do half harm for 10 minutes.":`+1 ${kind}, for good. You now have +${stats[kind]}.`,true);}).then(()=>{busy=false;});
   },
+  shield:()=>Math.max(0,shieldEnds-Date.now()),
+  onHit:handler=>{onHit=handler;},
+  // Says where you are, only while someone is near: at once on a change, else every 45 s.
+  arena(region,hero,safe,charm){
+   if(!db||!loaded)return;const key=[region,hero,safe,charm].join();if(key===here&&Date.now()-hereAt<45000)return;
+   here=key;hereAt=Date.now();told=db.rpc("verdanne_arena",{p_region:region,p_hero:hero,p_safe:safe,p_charm:charm}).then(({error})=>{if(error)here="";},()=>{here="";});
+  },
+  // The server decides whether a blow lands; null is a miss.
+  strike:(target,hero,bonus)=>db?told.then(()=>db.rpc("verdanne_strike",{p_target:target,p_hero:hero,p_bonus:bonus})).then(r=>r.data,()=>null):Promise.resolve(null),
   canDig:village=>digs[village]<=Date.now(),
   dig(village){
    if(busy)return;busy=true;
@@ -94,6 +106,8 @@ export function connect(save,commit,toast){
  };
 
  // No polling: ask on opening, when the signal returns, and after a long time away.
- session.then(s=>{if(!s)return;db=s.db;pull();addEventListener("online",pull);
+ session.then(s=>{if(!s)return;db=s.db;pull();
+  // Only the database can send on this channel, so a blow heard here is real.
+  db.channel("verdanne:"+s.id,{config:{private:true}}).on("broadcast",{event:"hit"},({payload})=>onHit(payload)).subscribe();addEventListener("online",pull);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-asked>300000)pull();});});
 }

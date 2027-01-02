@@ -10,10 +10,10 @@ export const session=hosted?import("https://cdn.jsdelivr.net/npm/@supabase/supab
  const {data:row}=await db.from("profiles").select("username,avatar").eq("id",data.session.user.id).maybeSingle();
  await db.realtime.setAuth(data.session.access_token);
  db.auth.onAuthStateChange((_e,s)=>{if(s)db.realtime.setAuth(s.access_token);});
- return {db,name:row?.username||null,avatar:row?.avatar||null};
+ return {db,id:data.session.user.id,name:row?.username||null,avatar:row?.avatar||null};
 }).catch(e=>{console.warn("Online chat unavailable",e);return null;}):Promise.resolve(null);
 
-export const identity=()=>session.then(s=>s&&{name:s.name,avatar:s.avatar});
+export const identity=()=>session.then(s=>s&&{id:s.id,name:s.name,avatar:s.avatar});
 
 // Same shape as a BroadcastChannel: postMessage, close, onmessage.
 export function openRoom(region){

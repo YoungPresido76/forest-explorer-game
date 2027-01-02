@@ -6,9 +6,9 @@ const QUICK=["Hello!","Over here","Follow me","Need a hand?","Good hunting"];
 const num=v=>Number.isFinite(v)&&Math.abs(v)<=1000;
 const face=(url,name)=>{if(typeof url==="string"&&url.startsWith("https://")){const i=el("img","pfp");i.src=url;i.alt="";i.referrerPolicy="no-referrer";return i;}return el("span","pfp",(name||"?").slice(0,1).toUpperCase());};
 
-export function createChat({onWaymark,toast,onCombat=()=>{}}){
- const me=Math.random().toString(36).slice(2,8);let name="Traveller "+me.slice(0,4).toUpperCase(),avatar=null,hero="";
- identity().then(who=>{if(who?.name)name=who.name.slice(0,20);avatar=who?.avatar||null;});
+export function createChat({onWaymark,toast,onSwing=()=>{}}){
+ const me=Math.random().toString(36).slice(2,8);let name="Traveller "+me.slice(0,4).toUpperCase(),avatar=null,uid=null,hero="";
+ identity().then(who=>{if(who?.name)name=who.name.slice(0,20);avatar=who?.avatar||null;uid=who?.id||null;});
  const peers=new Map(),muted=new Set();
  let channel=null,room=null,label="",pos={x:0,z:0},state={d:0,h:0},sent="",beat=0,unread=0,last=0,shown=false;
 
@@ -37,13 +37,13 @@ export function createChat({onWaymark,toast,onCombat=()=>{}}){
   if(at){const go=el("button","at",`Go to ${Math.round(at.x)}, ${Math.round(at.z)}`);go.addEventListener("click",()=>{onWaymark(at.x,at.z);toggle(false);});m.append(go);}
   log.append(m);while(log.children.length>60)log.firstChild.remove();log.scrollTop=log.scrollHeight;
  }
- const post=data=>channel?.postMessage({...data,id:me,name,avatar,hero});
+ const post=data=>channel?.postMessage({...data,id:me,uid,name,avatar,hero});
  function hear({data}){
   if(!data||typeof data.id!=="string"||typeof data.name!=="string")return;
   const who=data.name.slice(0,20);
   if(data.type==="bye"){peers.delete(data.id);return roster();}
-  if(data.type==="here"&&num(data.x)&&num(data.z)){const fresh=!peers.has(data.id);peers.set(data.id,{id:data.id,name:who,avatar:data.avatar,hero:String(data.hero||"").slice(0,30),x:data.x,z:data.z,down:!!data.d,indoors:!!data.h,seen:Date.now()});if(shown)roster();if(fresh)post({type:"here",...pos,...state});return;}
-  if(data.type==="hit"||data.type==="hurt"){const from=peers.get(data.id);if(from&&typeof data.to==="string"&&Number.isFinite(data.amount)&&data.amount>0)onCombat(data,from,data.to===me);return;}
+  if(data.type==="here"&&num(data.x)&&num(data.z)){const fresh=!peers.has(data.id);peers.set(data.id,{id:data.id,uid:typeof data.uid==="string"?data.uid:null,name:who,avatar:data.avatar,hero:String(data.hero||"").slice(0,30),x:data.x,z:data.z,down:!!data.d,indoors:!!data.h,seen:Date.now()});if(shown)roster();if(fresh)post({type:"here",...pos,...state});return;}
+  if(data.type==="swing"){if(peers.has(data.id))onSwing(data.id);return;}
   if(data.type==="say"&&typeof data.text==="string"&&!muted.has(data.id)){
    const at=data.at&&num(data.at.x)&&num(data.at.z)?data.at:null;
    add(who,data.text.slice(0,140),at,false,data.avatar);if(!shown){unread++;badge();toast(`${who}: ${data.text.slice(0,60)}`);}}

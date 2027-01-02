@@ -5,7 +5,7 @@ import { WATER, currentAt as current2, LIMIT, ZONES, heightAt, collides, addObst
 import { VILLAGE, buildVillage, simplify } from "./village.js";
 import { time, createGrass, createRivers, createBridges, createAir, createFlags, riverLight, groundAt } from "./nature.js";
 import { createStory, STONE_CHESTS } from "./story.js";
-import { createCombat, HEROES as STATS } from "./combat.js";
+import { createCombat, HEROES as STATS, HAVEN, sheltered } from "./combat.js";
 import { createUI } from "./ui.js";
 import { createWaylight } from "./waylight.js";
 import { createSky } from "./sky.js";
@@ -88,25 +88,43 @@ const combat=createCombat(scene,{toast,reward:(g,dead,loot,foe)=>{story.kill(g,d
  if(hunt&&TASKS[hunt].foes.includes(foe.type)&&villageAt(foe.x,foe.z)===TASKS[hunt].village)tally(hunt,Date.now()+Math.random(),`${TASKS[hunt].noun} down.`);
  // Kills count for the keep if made there, and the brute for the vault.
  if(!LAKE)return;const id=foe.kind===undefined?null:zoneAt(foe.x,foe.z).id==="keep"?"keep":zoneAt(foe.x,foe.z).id==="vault"?"vault":null;
- if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine),
+ if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard()*(hooks.server?.shield()?0.5:1),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine),
  // Players can fight anywhere except inside a building.
- rivals:()=>LAKE||indoors()?[]:chat.peers.filter(p=>!p.down&&!p.indoors&&inSight(p)),
- strikeRival:(to,amount)=>chat.send("hit",{to,amount:Math.round(amount)}),
+ rivals:()=>LAKE||indoors()||sheltered(player.x,player.z)?[]:chat.peers.filter(p=>p.uid&&!p.down&&!p.indoors&&!sheltered(p.x,p.z)&&inSight(p)),
+ strikeRival:(id,spec)=>blow(id,spec),
  potions:()=>hooks.server?.stats()||{health:0,damage:0}});
 const indoors=()=>!!village?.insideHouse(player.x,player.z);
-const struck=new Map();
-function fight(data,from,mine){
- if(data.type==="hurt"){
-  if(!mine)return;ui.damage(camera,from.x,groundAt(from.x,from.z)+2,from.z,data.amount,false);
-  if(data.slain)toast(`You struck down ${from.name}.`,true);return;
- }
- others.swing(data.id);
- // A blow must come from close enough, in the open, and no faster than anyone can swing.
- const now=performance.now();if(!mine||indoors()||from.indoors||now-(struck.get(data.id)||0)<450||Math.hypot(from.x-player.x,from.z-player.z)>20||!inSight(from))return;
- struck.set(data.id,now);
- const blow=combat.hurt(Math.min(data.amount,500),player);if(!blow)return;
- chat.send("hurt",{to:data.id,amount:blow.dealt,slain:blow.slain});
- if(blow.slain)toast(`${from.name} struck you down.`,true);
+// Blows between players are judged by Chillverse, never by either device.
+let struckAt=0;
+const heroKind=spec=>Object.keys(STATS).find(k=>STATS[k]===spec)||"rogue";
+function blow(id,spec){
+ const foe=chat.peers.find(p=>p.id===id),server=hooks.server;if(!foe?.uid||!server)return;
+ struckAt=Date.now();chat.send("swing");
+ server.strike(foe.uid,heroKind(spec),story.damageBonus()).then(hit=>{
+  if(!hit)return;ui.damage(camera,foe.x,groundAt(foe.x,foe.z)+2,foe.z,hit.dealt,false);
+  if(hit.slain)toast(`You struck down ${foe.name}.`,true);});
+}
+function wounded(hit){
+ const from=chat.peers.find(p=>p.uid===hit.by),at=from||player;
+ if(combat.struck(hit,{x:at.x,y:groundAt(at.x,at.z),z:at.z})&&hit.slain)toast(`${String(hit.name||"A player").slice(0,20)} struck you down.`,true);
+}
+hooks.server?.onHit(wounded);
+// A faint ring marks the safe ground by the gate.
+if(!LAKE){const rim=Array.from({length:64},(_,i)=>{const a=i/64*Math.PI*2,x=HAVEN.x+Math.sin(a)*HAVEN.r,z=HAVEN.z+Math.cos(a)*HAVEN.r;return new THREE.Vector3(x,groundAt(x,z)+.15,z);});
+ scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rim),new THREE.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity:.55})));}
+// Tell the server where you stand while someone is near, and show safe ground and the shield.
+const shieldChip=document.createElement("div");shieldChip.id="shieldChip";shieldChip.hidden=true;document.querySelector("#hud").append(shieldChip);
+let onHaven=null,shieldUp=false;
+function watch(region,kind){
+ const server=hooks.server;if(!server)return;
+ const haven=sheltered(player.x,player.z),left=server.shield();
+ if(onHaven!==null&&haven!==onHaven)toast(haven?"Safe ground. Nothing can hurt you here.":"You have left safe ground.",true);onHaven=haven;
+ shieldChip.hidden=!left;if(left)shieldChip.textContent=`Shield ${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")}`;
+ else if(shieldUp)toast("Your shield has worn off.",true);shieldUp=!!left;
+ if(LAKE||!kind||!chat.peers.some(p=>Math.hypot(p.x-player.x,p.z-player.z)<40))return;
+ // Just after striking, neither safe ground nor a doorway covers you.
+ const safe=(haven||indoors()||combat.down)&&Date.now()-struckAt>10500;
+ server.arena(region,kind,safe,story.worn().charm==="Wolf Charm");
 }
 function attack(){
  if(story.talking||!hero)return;
@@ -265,7 +283,7 @@ function explore(){if(story.talking)return;if(action){if(action.kind!=="talk"&&!
 
 // The player is separate from the camera, so both views share one position and one controller.
 // Everyone starts just outside Bramblewick's north gate, unless they have chosen their own spot.
-const GATE=SPAWN||{x:-4.1,z:-49.4},SPAWN_KEY="forest-spawn-"+(LAKE?"lake":"forest");
+const GATE=SPAWN||HAVEN,SPAWN_KEY="forest-spawn-"+(LAKE?"lake":"forest");
 function ownSpawn(){try{const s=JSON.parse(localStorage.getItem(SPAWN_KEY));return Number.isFinite(s?.x)&&Number.isFinite(s?.z)?s:null;}catch{return null;}}
 const spawnPoint=()=>ownSpawn()||GATE;
 const player=new THREE.Vector3(spawnPoint().x,0,spawnPoint().z);
@@ -496,7 +514,7 @@ const ui=createUI({story,combat,poi,onUse:consume,onView:toggleView,
  peers:()=>chat.peers,
  heroes:{list:()=>heroList,current:()=>hero?.def.id},
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
-const chat=createChat({onCombat:fight,toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
+const chat=createChat({onSwing:id=>others.swing(id),toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
 const others=createOthers({scene,heroList:()=>heroList,build:buildHero,groundAt,peers:()=>chat.peers});
 // Everything the crosshair can pick out.
 function targets(){
@@ -524,6 +542,6 @@ else if("serviceWorker"in navigator)addEventListener("load",()=>navigator.servic
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
  // The world holds still while the codex is open.
- const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name},hero?.def.id,{d:combat.down?1:0,h:indoors()?1:0});others.update(dt);
+ const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name},hero?.def.id,{d:combat.down?1:0,h:indoors()?1:0});others.update(dt);watch(region,hero?.def.kind||hero?.def.id);
  if(ui.open)return;updatePlayer(dt);renderer.render(scene,camera);}animate();
 addEventListener("resize",()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
