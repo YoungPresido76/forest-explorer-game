@@ -29,3 +29,13 @@ export function openRoom(region){
  });
  return room;
 }
+
+// Shows "Exploring Verdanne" on the player's Chillverse profile while the game is on screen.
+// Same presence channel the app uses; who may see it follows the player's privacy setting.
+session.then(s=>{
+ if(!s)return;
+ const live=s.db.channel("user-activity:"+s.id,{config:{presence:{key:s.id}}}),since=Date.now();let joined=false;
+ const show=()=>{if(joined)document.hidden?live.untrack():live.track({activity:"exploring",world:"Verdanne",since});};
+ live.on("presence",{event:"sync"},()=>{}).subscribe(status=>{joined=status==="SUBSCRIBED";show();});
+ document.addEventListener("visibilitychange",show);
+});
