@@ -5,6 +5,7 @@ import { addBox, movers } from "./world.js";
 import { createRoutines } from "./villagers.js";
 import { groundAt } from "./nature.js";
 import { draw, CHATTER, REACT, DOOR } from "./lines.js";
+import { TALKS, open } from "./talks.js";
 import { GOODS } from "./shop.js";
 import { LAKE } from "./realm.js";
 import { ITEMS } from "./gear.js";
@@ -15,7 +16,7 @@ import { FAR_PEOPLE, CENTRES } from "./verdanne.js";
 import { connect } from "./server.js";
 import { TASKS, restLeft, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
-function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
+function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{},asked:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
 // The first village replaced the early test tasks: start them afresh once.
 if(!save.village1){delete save.wood;delete save.hunt;delete save.done?.wood;delete save.done?.hunt;save.village1=1;}
@@ -55,6 +56,15 @@ function smallTalk(name,{hour,wet,hurt}){
  const mood=isNight(hour)&&Math.random()<.6?"night":wet&&pool.rain&&Math.random()<.5?"rain":"any";
  lines.push(draw(name+mood,pool[mood]));
  return {lines};
+}
+// The replies offered under someone's words. What you have asked is remembered on this device.
+function replies(name,topics,wares,back){
+ const list=open(topics,save).map(topic=>({label:topic.ask,seen:!!save.asked[topic.id],pick(){
+  save.asked[topic.id]=true;store();
+  return {lines:topic.say,choices:topic.more?replies(name,topic.more,null,()=>replies(name,TALKS[name],wares)):(back||(()=>replies(name,TALKS[name],wares)))()};}}));
+ if(back)list.push({label:"Something else.",pick:()=>({lines:["Ask away."],choices:back()})});
+ if(wares)list.push({label:"Show me your wares.",pick:()=>({wares})});
+ return list;
 }
 export function createStory(scene,{toast,reveal,converse,changed,trade,context}){
  const people=[],chests=[],routines=createRoutines();let talking=null;
@@ -137,9 +147,15 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
     const now=context(),job=taskOf(person.name),quest=job?taskTalk(save,job):person.talk();
     if(person.stall)return (talking=person,converse(person.name,["Rods, picks and draughts. Look all you like."],()=>trade(person.name,()=>{talking=null;})));
     const{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
-    talking=person;converse(person.name,lines,()=>{done?.();commit();
-     // Traders open their counter after a word, but not from their beds.
-     if((job?!done:!quest)&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour)))trade(person.name,()=>{talking=null;});else talking=null;});}})),
+    talking=person;
+    // Traders open their counter, but not from their beds.
+    const sells=(job?!done:!quest)&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour));
+    const counter=()=>trade(person.name,()=>{talking=null;});
+    // Someone with topics is asked; business such as accepting a task is said straight through.
+    const topics=!done&&!person.sleeping&&TALKS[person.name];
+    converse(person.name,lines,wares=>{done?.();commit();
+     if(wares)wares();else if(sells&&!topics)counter();else talking=null;},
+     topics?replies(person.name,topics,sells?counter:null):null);}})),
    ...near(chests.filter(c=>!c.open),2.3).map(chest=>({kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}}))];
   },
   update(player,dt,hour,{swinging=false,locked=[],wet=false}={}){

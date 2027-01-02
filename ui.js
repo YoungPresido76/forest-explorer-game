@@ -75,20 +75,33 @@ export function createUI({story,combat,poi,heroes,onHero,onUse,onView,peers=()=>
 
  // ---- dialogue ----
  let talk=null,typer;
+ const box=el("div");box.id="dialogueChoices";$("#dialogue .speech-foot").before(box);
  function line(){
-  const {lines,i}=talk,full=lines[i],p=$("#dialogueText");let n=0;clearInterval(typer);
+  const {lines,i,choices}=talk,full=lines[i],p=$("#dialogueText"),last=i===lines.length-1;let n=0;clearInterval(typer);
   p.setAttribute("aria-label",full);p.textContent="";talk.typing=true;
   typer=setInterval(()=>{p.textContent=full.slice(0,n+=2);if(n>=full.length){clearInterval(typer);talk.typing=false;}},24);
-  $("#dialogueNext").textContent=i<lines.length-1?"Continue":"Farewell";
+  $("#dialogueNext").textContent=last?"Farewell":"Continue";
   $("#dialoguePips").replaceChildren(...lines.map((_,k)=>el("i",k<=i?"on":"")));
+  box.replaceChildren(...(last&&choices?choices:[]).map((c,k)=>{const b=el("button",c.seen?"seen":"");b.type="button";b.textContent=c.label;b.addEventListener("click",e=>{e.stopPropagation();choose(k);});return b;}));
+  // A mouse held for looking around is let go, so a reply can be clicked.
+  if(box.childElementCount)document.exitPointerLock?.();
  }
- function converse(name,lines,done){talk={lines,done,i:0};$("#dialogueName").textContent=name;document.body.classList.add("talking");line();}
- $("#dialogue").addEventListener("click",()=>{
+ function finish(wares){const {done}=talk;talk=null;box.replaceChildren();document.body.classList.remove("talking");done(wares);}
+ function choose(k){
+  const picked=talk?.choices?.[k];if(!picked||talk.i<talk.lines.length-1)return;
+  const next=picked.pick();if(next.wares)return finish(next.wares);
+  talk.lines=next.lines;talk.choices=next.choices;talk.i=0;line();
+ }
+ function converse(name,lines,done,choices=null){talk={lines,done,choices,i:0};$("#dialogueName").textContent=name;document.body.classList.add("talking");line();}
+ $("#dialogue").addEventListener("click",e=>{
   if(!talk)return;
   if(talk.typing){clearInterval(typer);talk.typing=false;$("#dialogueText").textContent=talk.lines[talk.i];return;}
-  if(++talk.i<talk.lines.length)return line();
-  const {done}=talk;talk=null;document.body.classList.remove("talking");done();
+  if(talk.i<talk.lines.length-1){talk.i++;return line();}
+  // With replies on screen, only the Farewell button leaves.
+  if(!talk.choices||e.target.id==="dialogueNext")finish();
  });
+ // Keys 1 to 9 pick a reply, Escape says farewell.
+ addEventListener("keydown",e=>{if(!talk)return;if(/^Digit[1-9]$/.test(e.code))choose(Number(e.code.slice(5))-1);else if(e.code==="Escape"&&talk.choices&&talk.i===talk.lines.length-1)finish();});
 
  // ---- the Ward Compass ----
  const dial=$("#dial"),d=dial.getContext("2d"),S=320,C=S/2;dial.width=dial.height=S;
