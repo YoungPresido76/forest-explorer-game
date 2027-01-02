@@ -11,9 +11,12 @@ const ROAD=42; // the lane that crosses the village
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const HALF=Math.PI/2;
 const INN=[-45,31];
-// Travellers keep to the paths by day and share the camp fire after dark.
-const camp=(seat,drinks)=>({seat,drinks,via:[[-12,22]]});
-const tour=(stops,seat,drinks)=>({free:true,stops,home:camp(seat,drinks)});
+// Travellers keep to the paths by day and rest in the Players' Keep after dark.
+// Now and then, and once rain has passed, they sit out by the camp fire instead.
+const KEEP=[-29,28.6],CAMP_ODDS=.2;
+const tour=(stops,seat,fire,drinks)=>({free:true,stops,
+ home:{seat,drinks,door:KEEP,via:[[-29,30],[-29,27]]},
+ camp:{seat:fire,drinks,via:[[-12,22]]}});
 // at: where to stand. face: which way (radians). act: animation. seat: a named place to sit.
 // door: the building it is in. via: corners to go round on the way. secs: how long.
 const DAY={
@@ -32,11 +35,11 @@ const DAY={
   stops:[{at:[-48.4,44],face:-HALF,act:"Idle",secs:9},{at:[-38.8,44],face:-HALF,act:"Interact",secs:10},{at:[-38.6,37],face:.6,act:"PickUp",secs:8},{at:[-45.8,38],face:0,act:"Cheer",secs:5}],
   evening:{door:INN,seat:"innTam",drinks:true},
   home:{door:[-32,43],seat:"tam",bed:"tam",house:"WEAVER'S COTTAGE"}},
- "Sylwen":tour([{at:[-38.8,46.4],face:-2.4,act:"Idle",secs:18},{at:[-28,33],face:.7,act:"Interact",secs:8},{at:[-12,22],face:2.2,act:"Idle",secs:10},{at:[-28,33],face:-.8,act:"PickUp",secs:6}],"camp1"),
- "Ghol":tour([{at:[-28,33],face:0,act:"PickUp",secs:10},{at:[-45,40],face:0,act:"Idle",secs:8},{at:[-53,42],face:-HALF,act:"Interact",secs:14},{at:[-45,40],face:HALF,act:"FoldArms",secs:8}],"camp2",true),
- "Arel":tour([{at:[1,12],face:.5,act:"Idle",secs:8},{at:[-2,0],face:3,act:"Idle",secs:5},{at:[1,-10],face:2,act:"PickUp",secs:6},{at:[-6,-35],face:3.14,act:"Idle",secs:12},{at:[1,-10],face:0,act:"Idle",secs:4},{at:[-2,0],face:0,act:"Idle",secs:4}],"camp3",true),
- "Nessa":tour([{at:[-64.4,52],face:-HALF,act:"Harvest",secs:14},{at:[-72,43.8],face:0,act:"Water",secs:12},{at:[-64.4,49],face:-HALF,act:"Idle",secs:9}],"camp4"),
- "Cobb":tour([{at:[-8,-8],face:2.3,act:"Idle",secs:16},{at:[-3.5,-6],face:1.2,act:"Interact",secs:9},{at:[-.6,-4],face:1.6,act:"PickUp",secs:7}],"camp5",true)
+ "Sylwen":tour([{at:[-38.8,46.4],face:-2.4,act:"Idle",secs:18},{at:[-28,33],face:.7,act:"Interact",secs:8},{at:[-12,22],face:2.2,act:"Idle",secs:10},{at:[-28,33],face:-.8,act:"PickUp",secs:6}],"keep1","camp1"),
+ "Ghol":tour([{at:[-28,33],face:0,act:"PickUp",secs:10},{at:[-45,40],face:0,act:"Idle",secs:8},{at:[-53,42],face:-HALF,act:"Interact",secs:14},{at:[-45,40],face:HALF,act:"FoldArms",secs:8}],"keep2","camp2",true),
+ "Arel":tour([{at:[1,12],face:.5,act:"Idle",secs:8},{at:[-2,0],face:3,act:"Idle",secs:5},{at:[1,-10],face:2,act:"PickUp",secs:6},{at:[-6,-35],face:3.14,act:"Idle",secs:12},{at:[1,-10],face:0,act:"Idle",secs:4},{at:[-2,0],face:0,act:"Idle",secs:4}],"keep3","camp3",true),
+ "Nessa":tour([{at:[-64.4,52],face:-HALF,act:"Harvest",secs:14},{at:[-72,43.8],face:0,act:"Water",secs:12},{at:[-64.4,49],face:-HALF,act:"Idle",secs:9}],"keep4","camp4"),
+ "Cobb":tour([{at:[-8,-8],face:2.3,act:"Idle",secs:16},{at:[-3.5,-6],face:1.2,act:"Interact",secs:9},{at:[-.6,-4],face:1.6,act:"PickUp",secs:7}],"keep5","camp5",true)
 };
 export const isNight=hour=>hour>.755||hour<.27;
 const phaseAt=hour=>hour>=.69&&hour<.84?"evening":isNight(hour)?"night":"day";
@@ -55,6 +58,17 @@ export function say(p,text,secs=2.8){
 export function createRoutines(){
  const bone=new THREE.Vector3(),mouth=new THREE.Vector3();
  let chat=null,lull=4;
+ let byFire=false,rained=false,lastPhase;
+ // Decided as evening falls, and again if the weather turns after dark.
+ function choosePlace(people,phase,wet){
+  const was=byFire,fell=phase!==lastPhase&&(lastPhase==="day"||lastPhase===undefined);
+  if(wet){rained=true;byFire=false;}
+  else if(phase!=="day"&&(fell&&(rained||Math.random()<CAMP_ODDS)||!fell&&rained)){byFire=true;rained=false;}
+  if(phase==="day")byFire=false;
+  lastPhase=phase;
+  // Those already settled for the night get up and move.
+  if(was!==byFire&&phase!=="day")for(const p of people)if(DAY[p.name]?.free&&p.phase===phase)plan(p);
+ }
  const mugGeo=new THREE.CylinderGeometry(.06,.052,.14,10),mugMat=new THREE.MeshLambertMaterial({color:0x7a5230}),handleGeo=new THREE.TorusGeometry(.042,.011,6,12,Math.PI),foamMat=new THREE.MeshLambertMaterial({color:0xf0e4c4}),foamGeo=new THREE.CylinderGeometry(.052,.052,.012,10);
  const palm=new THREE.Vector3(),elbow=new THREE.Vector3(),rest=new THREE.Vector3();
  const newMug=()=>{const m=new THREE.Mesh(mugGeo,mugMat),h=new THREE.Mesh(handleGeo,mugMat),f=new THREE.Mesh(foamGeo,foamMat);h.position.x=.06;h.rotation.z=-HALF;f.position.y=.07;m.add(h,f);return m;};
@@ -81,7 +95,7 @@ export function createRoutines(){
  function plan(p){
   const d=DAY[p.name];let goal;
   if(p.phase==="day"||(p.phase==="evening"&&!d.evening)){p.step??=0;goal=d.stops[p.step%d.stops.length];p.wait=goal.secs;}
-  else goal=p.phase==="evening"?d.evening:d.home;
+  else goal=d.free?(byFire?d.camp:d.home):p.phase==="evening"?d.evening:d.home;
   p.from=p.goal;p.goal=goal;
   // Every leg of the walk goes round whatever is in the way.
   let last=[p.x,p.z];p.route=route(p,goal).flatMap(next=>{const leg=findPath(last,next);last=next;return leg;});
@@ -123,8 +137,9 @@ export function createRoutines(){
   if(p.bubbleT>0&&(p.bubbleT-=dt)<=0)p.bubble.s.visible=false;
  }
 
- return function update(people,dt,{hour,player,speaker,swinging,locked}){
+ return function update(people,dt,{hour,player,speaker,swinging,locked,wet}){
   const phase=phaseAt(hour);
+  choosePlace(people,phase,wet);
   gossip(people,dt,player);hush-=dt;
   for(const p of people){
    const d=DAY[p.name],far=Math.hypot(player.x-p.x,player.z-p.z),toYou=Math.atan2(player.x-p.x,player.z-p.z);
