@@ -85,3 +85,5 @@
 /* Long village names stay inside their card on narrow phones. */
 @media (max-width:420px){#objective{right:68px}#objective small{font-size:13px;max-width:100%;overflow-wrap:anywhere}}
 @media (max-width:360px){#objective{left:128px;padding:10px}#objective small{font-size:11px}}
+/* Double tap sets your spawn point. */
+#hud #coords{pointer-events:auto;touch-action:manipulation;cursor:pointer}

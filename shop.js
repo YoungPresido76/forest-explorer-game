@@ -1,3 +1,4 @@
+import { hooks } from "./tasks.js";
 // Trading: what each neighbour sells, what they pay, and the counter you deal across.
 export const GOODS={
  "Pell":{title:"Pell's Jetty",buys:["Wolf Pelt","Orc Tusk","Moonstone"],sells:[["Healing Draught",24,"keep",4],["Loaf of Bread",5,"keep",8],["Angler's Rod",60,"keep",1],["Miner's Pickaxe",70,"keep",1]]},
@@ -12,10 +13,12 @@ export const GOODS={
 };
 export const PRICE={"Wolf Pelt":9,"Orc Tusk":16,"Old Silver Ring":30,"Iron Key":12,"Wolf Charm":18,"Faded Map Scrap":8,"Moonstone":45,"Hunter's Knife":20};
 
+// Sold by one trader in every village, for Chillverse diamonds.
+const POTION_SELLERS=["Tam","Old Bracken","Sister Anwe","Hesk the Herbwife","Pim the Shepherd"],POTION_PRICE=1000;
 export function createShop({story,consume,toast}){
  const box=document.createElement("div");box.id="shop";box.setAttribute("role","dialog");box.hidden=true;document.body.append(box);
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
- let name=null,done=null;
+ let name=null,done=null,sure=null;
  function row(label,note,action,off,run){
   const r=el("div","trade"),what=el("span");what.append(el("b","",label),el("em","",note));
   const b=el("button","",action);b.disabled=off;b.addEventListener("click",()=>{run();render();});r.append(what,b);return r;
@@ -29,6 +32,14 @@ export function createShop({story,consume,toast}){
     if(!story.buy(name,item,price,use==="keep",stock))return;
     if(use==="keep")toast(`${item} added to your satchel.`);else consume(use,item);}));
   }
+  const server=POTION_SELLERS.includes(name)&&hooks.server?.ready()?hooks.server:null;
+  if(server){
+   sheet.append(el("h3","",`Potions · ${server.diamonds()} diamonds`));
+   for(const [kind,label] of[["health","Health potion"],["damage","Damage potion"]])
+    // Diamonds are real, so buying takes two taps.
+    sheet.append(row(label,`${POTION_PRICE} diamonds. +1 ${kind} for good (now +${server.stats()[kind]})`,sure===kind?"Confirm":"Buy",server.diamonds()<POTION_PRICE,()=>{
+     if(sure!==kind){sure=kind;return;}sure=null;server.buy(kind).then(()=>{if(done)render();});}));
+  }
   sheet.append(el("h3","","They'll buy"));
   const mine=g.buys.filter(i=>save.items.includes(i));
   for(const item of mine){const n=save.items.filter(i=>i===item).length;sheet.append(row(item,`${PRICE[item]} gold, you have ${n}`,"Sell",false,()=>{story.sell(item,PRICE[item]);}));}
@@ -36,7 +47,7 @@ export function createShop({story,consume,toast}){
   const leave=el("button","leave","Leave");leave.addEventListener("click",close);sheet.append(leave);
   box.replaceChildren(sheet);
  }
- function close(){box.hidden=true;document.body.classList.remove("trading");const d=done;done=null;d?.();}
+ function close(){sure=null;box.hidden=true;document.body.classList.remove("trading");const d=done;done=null;d?.();}
  addEventListener("keydown",e=>{if(e.code==="Escape"&&done)close();});
  return {open(who,after){name=who;done=after;render();box.hidden=false;document.body.classList.add("trading");},get busy(){return !!done;}};
 }

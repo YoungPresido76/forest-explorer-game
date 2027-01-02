@@ -88,7 +88,26 @@ const combat=createCombat(scene,{toast,reward:(g,dead,loot,foe)=>{story.kill(g,d
  if(hunt&&TASKS[hunt].foes.includes(foe.type)&&villageAt(foe.x,foe.z)===TASKS[hunt].village)tally(hunt,Date.now()+Math.random(),`${TASKS[hunt].noun} down.`);
  // Kills count for the keep if made there, and the brute for the vault.
  if(!LAKE)return;const id=foe.kind===undefined?null:zoneAt(foe.x,foe.z).id==="keep"?"keep":zoneAt(foe.x,foe.z).id==="vault"?"vault":null;
- if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine)});
+ if(id&&status(story.state,id).state==="working"&&progress(story.state,id,Date.now()+Math.random())){story.commit();toast(`${TASKS[id].title}: ${story.state[id].felled.length} of ${TASKS[id].need}.`,true);}},damageBonus:()=>story.damageBonus(),guard:()=>story.guard(),onHit:(x,y,z,amount,mine)=>ui.damage(camera,x,y,z,amount,mine),
+ // Players can fight anywhere except inside a building.
+ rivals:()=>LAKE||indoors()?[]:chat.peers.filter(p=>!p.down&&!p.indoors&&inSight(p)),
+ strikeRival:(to,amount)=>chat.send("hit",{to,amount:Math.round(amount)}),
+ potions:()=>hooks.server?.stats()||{health:0,damage:0}});
+const indoors=()=>!!village?.insideHouse(player.x,player.z);
+const struck=new Map();
+function fight(data,from,mine){
+ if(data.type==="hurt"){
+  if(!mine)return;ui.damage(camera,from.x,groundAt(from.x,from.z)+2,from.z,data.amount,false);
+  if(data.slain)toast(`You struck down ${from.name}.`,true);return;
+ }
+ others.swing(data.id);
+ // A blow must come from close enough, in the open, and no faster than anyone can swing.
+ const now=performance.now();if(!mine||indoors()||from.indoors||now-(struck.get(data.id)||0)<450||Math.hypot(from.x-player.x,from.z-player.z)>20||!inSight(from))return;
+ struck.set(data.id,now);
+ const blow=combat.hurt(Math.min(data.amount,500),player);if(!blow)return;
+ chat.send("hurt",{to:data.id,amount:blow.dealt,slain:blow.slain});
+ if(blow.slain)toast(`${from.name} struck you down.`,true);
+}
 function attack(){
  if(story.talking||!hero)return;
  getUp();
@@ -245,7 +264,21 @@ function useTool(id,target){const tool=takeTool(story.state,id);story.commit();f
 function explore(){if(story.talking)return;if(action){if(action.kind!=="talk"&&!action.swing)hands.grab();return action.run();}const near=ui.nearPoi(player.x,player.z);toast(near?near.description:"Keep exploring. There are places to discover along the trail.",true);}
 
 // The player is separate from the camera, so both views share one position and one controller.
-const player=SPAWN?new THREE.Vector3(SPAWN.x,0,SPAWN.z):new THREE.Vector3(0,0,13);
+// Everyone starts just outside Bramblewick's north gate, unless they have chosen their own spot.
+const GATE=SPAWN||{x:-4.1,z:-49.4},SPAWN_KEY="forest-spawn-"+(LAKE?"lake":"forest");
+function ownSpawn(){try{const s=JSON.parse(localStorage.getItem(SPAWN_KEY));return Number.isFinite(s?.x)&&Number.isFinite(s?.z)?s:null;}catch{return null;}}
+const spawnPoint=()=>ownSpawn()||GATE;
+const player=new THREE.Vector3(spawnPoint().x,0,spawnPoint().z);
+// Double tap the coordinates to set your spawn point here; on that same spot, to remove it.
+let tapped=0;
+$("#coords").addEventListener("pointerup",()=>{
+ const now=performance.now();if(now-tapped>450){tapped=now;return;}tapped=0;
+ if(combat.down)return;
+ const mine=ownSpawn(),here=mine&&Math.round(mine.x)===Math.round(player.x)&&Math.round(mine.z)===Math.round(player.z);
+ try{if(here){localStorage.removeItem(SPAWN_KEY);toast("Spawn point removed. You will return to the gate.",true);}
+  else{localStorage.setItem(SPAWN_KEY,JSON.stringify({x:player.x,z:player.z}));toast(`Spawn point set at ${Math.round(player.x)}, ${Math.round(player.z)}.`,true);}}
+ catch{toast("This browser cannot save a spawn point.");}
+});
 let lift=0,velY=0,facing=Math.PI,camDist=5.6;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const sky=createSky(scene,{hemi,sun,preset:store.get("forest-time")||"flow"});
@@ -432,7 +465,7 @@ function updatePlayer(dt){
  story.update(player,dt,sky.state.hour,{swinging:combat.swinging,locked,wet:weather.state.rain>.3});timber.update(dt,story.state.wood?.felled||[]);lake?.update(time.value,worked);mossy.update(story.state);
  if((lapse-=dt)<0){lapse=1;const lost=expire(story.state);if(lost){story.commit();toast(`Task failed: ${TASKS[lost].title}. The sand ran out.`,true);}}
  works.update(story.state,player.x,player.z);updateRelic(time.value);
- if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();player.set(SPAWN?.x??-43,0,SPAWN?.z??37);yaw=0;facing=Math.PI;toast("You wake in Bramblewick.");story.fall();}
+ if(combat.update(dt,player,hero?.def.kind||hero?.def.id,stance!=="stand").respawn){getUp();const home=spawnPoint();player.set(home.x,0,home.z);yaw=0;facing=Math.PI;toast("You are back. Nothing can hurt you for 5 seconds.",true);story.fall();}
  camera.updateMatrixWorld();action=pointed();
  ui.update(dt,{player,yaw,camera,action,inside,time:time.value});
  aim.update(player,action);
@@ -463,7 +496,7 @@ const ui=createUI({story,combat,poi,onUse:consume,onView:toggleView,
  peers:()=>chat.peers,
  heroes:{list:()=>heroList,current:()=>hero?.def.id},
  onHero:id=>selectHero(heroList.findIndex(h=>h.id===id))});
-const chat=createChat({toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
+const chat=createChat({onCombat:fight,toast:t=>ui.toast(t),onWaymark:(x,z)=>{ui.waymark(x,z);ui.toast(`Trail set to ${Math.round(x)}, ${Math.round(z)}.`);}});
 const others=createOthers({scene,heroList:()=>heroList,build:buildHero,groundAt,peers:()=>chat.peers});
 // Everything the crosshair can pick out.
 function targets(){
@@ -491,6 +524,6 @@ else if("serviceWorker"in navigator)addEventListener("load",()=>navigator.servic
 
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
  // The world holds still while the codex is open.
- const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name},hero?.def.id);others.update(dt);
+ const region=villageAt(player.x,player.z);chat.update(player.x,player.z,{id:region,label:VILLAGES[region]||zoneAt(player.x,player.z).name},hero?.def.id,{d:combat.down?1:0,h:indoors()?1:0});others.update(dt);
  if(ui.open)return;updatePlayer(dt);renderer.render(scene,camera);}animate();
 addEventListener("resize",()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});

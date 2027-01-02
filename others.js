@@ -9,6 +9,7 @@ export function createOthers({scene,heroList,build,groundAt,peers}){
   build(def).then(char=>{if(shown.get(p.id)!==o)return;o.char=char;scene.add(char.root);}).catch(e=>console.warn(e));
  }
  return {
+  swing(id){const o=shown.get(id);if(o?.char){o.until=performance.now()+600;o.char.current=null;play(o.char,"attack");}},
   update(dt){
    const here=new Set();
    for(const p of peers()){
@@ -20,7 +21,7 @@ export function createOthers({scene,heroList,build,groundAt,peers}){
     if(!o.char)continue;
     const {root,mixer}=o.char;root.position.set(o.x,groundAt(o.x,o.z),o.z);
     if(far>.25)root.rotation.y=Math.atan2(dx,dz);
-    play(o.char,far>2.5?"Running_A":far>.25?"Walking_A":"Idle");mixer.update(dt);
+    if(p.down)play(o.char,"Death_A");else if(!(o.until>performance.now()))play(o.char,far>2.5?"Running_A":far>.25?"Walking_A":"Idle");mixer.update(dt);
    }
    for(const id of[...shown.keys()])if(!here.has(id))drop(id);
   },
