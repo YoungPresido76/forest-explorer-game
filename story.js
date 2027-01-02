@@ -6,6 +6,7 @@ import { createRoutines } from "./villagers.js";
 import { groundAt } from "./nature.js";
 import { draw, CHATTER, REACT, DOOR } from "./lines.js";
 import { TALKS, open } from "./talks.js";
+import { PERSONAS, band, answer } from "./personas.js";
 import { GOODS } from "./shop.js";
 import { LAKE } from "./realm.js";
 import { ITEMS } from "./gear.js";
@@ -16,7 +17,7 @@ import { FAR_PEOPLE, CENTRES } from "./verdanne.js";
 import { connect } from "./server.js";
 import { TASKS, restLeft, taskOf, status, talk as taskTalk, objective } from "./tasks.js";
 const KEY="forest-save";
-function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{},asked:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
+function load(){const blank={gold:0,items:[],chests:[],seen:[],stage:0,bounty:0,kills:0,stock:{},day:0,hour:.36,equip:{},asked:{},standing:{},said:{}};try{return {...blank,...JSON.parse(localStorage.getItem(KEY))};}catch{return blank;}}
 const save=load();
 // The first village replaced the early test tasks: start them afresh once.
 if(!save.village1){delete save.wood;delete save.hunt;delete save.done?.wood;delete save.done?.hunt;save.village1=1;}
@@ -57,14 +58,41 @@ function smallTalk(name,{hour,wet,hurt}){
  lines.push(draw(name+mood,pool[mood]));
  return {lines};
 }
-// The replies offered under someone's words. What you have asked is remembered on this device.
-function replies(name,topics,wares,back){
- const list=open(topics,save).map(topic=>({label:topic.ask,seen:!!save.asked[topic.id],pick(){
-  save.asked[topic.id]=true;store();
-  return {lines:topic.say,choices:topic.more?replies(name,topic.more,null,()=>replies(name,TALKS[name],wares)):(back||(()=>replies(name,TALKS[name],wares)))()};}}));
- if(back)list.push({label:"Something else.",pick:()=>({lines:["Ask away."],choices:back()})});
+// How a villager feels about you, kept on this device like what you have asked.
+const standing=name=>save.standing[name]||0;
+// A line only counts once a day, so nobody is won over by repeating one compliment.
+function feel(name,id,shift){
+ if(save.said[id]===save.day)return;save.said[id]=save.day;
+ save.standing[name]=Math.max(-4,Math.min(4,standing(name)+shift));
+}
+// The replies offered under someone's words.
+function menu(name,wares){
+ const again=()=>menu(name,wares),list=[];
+ const persona=PERSONAS[name];
+ if(persona){
+  list.push(...persona.moves.map((move,i)=>saying(name,move,`${name}:${i}`,again)).filter(Boolean));
+  if(band(standing(name))==="cold")list.push({label:"I'm sorry. I was out of line.",pick(){
+   feel(name,`${name}:sorry`,2);store();return {lines:[persona.sorry],choices:again()};}});
+ }
+ // Questions about the village come after the personal ones, so both are easy to find.
+ list.push(...open(TALKS[name]||[],save).map(topic=>asking(topic,again)));
  if(wares)list.push({label:"Show me your wares.",pick:()=>({wares})});
  return list;
+}
+function asking(topic,back){
+ return {label:topic.ask,seen:!!save.asked[topic.id],pick(){
+  save.asked[topic.id]=true;store();
+  const more=topic.more&&[...open(topic.more,save).map(next=>asking(next,back)),{label:"Something else.",pick:()=>({lines:["Ask away."],choices:back()})}];
+  return {lines:topic.say,choices:more||back()};}};
+}
+// Something personal: how they answer depends on how they already feel, then it changes that.
+function saying(name,move,id,back){
+ if(move.need!==undefined&&standing(name)<move.need)return null;
+ return {label:move.ask,seen:!!save.asked[id],pick(){
+  const lines=answer(move.say,standing(name));
+  save.asked[id]=true;feel(name,id,move.shift);store();
+  const more=move.then?.map((next,i)=>saying(name,next,`${id}.${i}`,back)).filter(Boolean);
+  return {lines,choices:more?.length?more:back()};}};
 }
 export function createStory(scene,{toast,reveal,converse,changed,trade,context}){
  const people=[],chests=[],routines=createRoutines();let talking=null;
@@ -146,21 +174,27 @@ export function createStory(scene,{toast,reveal,converse,changed,trade,context})
    return [...near(people,2.8).map(person=>({kind:"talk",label:"Talk",name:person.name,x:person.x,lo:person.root.position.y+.2,y:person.root.position.y+2.5,z:person.z,run:()=>{
     const now=context(),job=taskOf(person.name),quest=job?taskTalk(save,job):person.talk();
     if(person.stall)return (talking=person,converse(person.name,["Rods, picks and draughts. Look all you like."],()=>trade(person.name,()=>{talking=null;})));
-    const{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:smallTalk(person.name,now));
+    const persona=PERSONAS[person.name],feeling=band(standing(person.name));
+    // Someone who has taken to you, or against you, says so before anything else.
+    const hello=!person.sleeping&&persona&&feeling!=="ok"?{lines:[persona[feeling]]}:null;
+    const{lines,done}=quest||(person.sleeping?{lines:["Zzz... come back in the morning."]}:hello||smallTalk(person.name,now));
     talking=person;
     // Traders open their counter, but not from their beds.
     const sells=(job?!done:!quest)&&GOODS[person.name]&&(person.name==="Ilsa the Innkeeper"||!isNight(now.hour));
     const counter=()=>trade(person.name,()=>{talking=null;});
-    // Someone with topics is asked; business such as accepting a task is said straight through.
-    const topics=!done&&!person.sleeping&&TALKS[person.name];
+    // Someone with something to say back is asked; business such as accepting a task is said straight through.
+    const chats=!done&&!person.sleeping&&(TALKS[person.name]||persona);
     converse(person.name,lines,wares=>{done?.();commit();
-     if(wares)wares();else if(sells&&!topics)counter();else talking=null;},
-     topics?replies(person.name,topics,sells?counter:null):null);}})),
+     if(wares)wares();else if(sells&&!chats)counter();else talking=null;},
+     chats?menu(person.name,sells?counter:null):null);}})),
    ...near(chests.filter(c=>!c.open),2.3).map(chest=>({kind:"open",label:"Open",name:"Chest",x:chest.x,y:chest.y+1.4,z:chest.z,run:()=>{chest.open=true;const gold=10+Math.floor(Math.random()*25),item=LOOT[save.chests.length%LOOT.length];save.chests.push(chest.id);save.gold+=gold;save.items.push(item);commit();reveal(item,gold);}}))];
   },
   update(player,dt,hour,{swinging=false,locked=[],wet=false}={}){
    // Shelves refill every dawn.
-   if(save.hour<.27&&hour>=.27&&hour<.35){save.stock={};save.day++;store();}save.hour=hour;
+   if(save.hour<.27&&hour>=.27&&hour<.35){save.stock={};save.day++;
+    // Grudges fade overnight.
+    for(const name in save.standing)if(save.standing[name]<0)save.standing[name]++;
+    store();}save.hour=hour;
    if(LAKE)for(const p of people){if(!p.playing){p.playing="Idle";p.actions.Idle?.play();}p.mixer.update(dt);}
    else routines(people,dt,{hour,player,speaker:talking,swinging,locked,wet});
    for(const c of chests)if(c.open&&c.lid&&c.lid.rotation.x>c.shut-1.9)c.lid.rotation.x=Math.max(c.shut-1.9,c.lid.rotation.x-dt*4);
